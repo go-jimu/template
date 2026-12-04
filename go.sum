@@ -57,10 +57,10 @@ github.com/fsnotify/fsnotify v1.9.0 h1:2Ml+OJNzbYCTzsxtv8vKSFD9PbJjmhYF14k/jKC7S
 github.com/fsnotify/fsnotify v1.9.0/go.mod h1:8jBTzvmWwFyi3Pb8djgCCO5IBqzKJ/Jwo8TRcHyHii0=
 github.com/gabriel-vasile/mimetype v1.4.13 h1:46nXokslUBsAJE/wMsp5gtO500a4F3Nkz9Ufpk2AcUM=
 github.com/gabriel-vasile/mimetype v1.4.13/go.mod h1:d+9Oxyo1wTzWdyVUPMmXFvp4F9tea18J8ufA774AB3s=
-github.com/go-jimu/components v0.12.12 h1:0b30R1dfHvmfQfmvdn4Ju0IDxYauzMFiDFvpF6AxreY=
-github.com/go-jimu/components v0.12.12/go.mod h1:jC3XNWmkMl50pAiyPP5BqHyv6SY3Q7wVgzKvbVx1xc4=
-github.com/go-jimu/contrib/event/outbox/xorm v0.5.7 h1:GjL+NoH2Mf76THv3CZvcA5DT3N6bkxXJoTISjlG9kKM=
-github.com/go-jimu/contrib/event/outbox/xorm v0.5.7/go.mod h1:CAS4lnmrtVkwDUFAsuMUvJlPIc+RsRjbD3L04Mg/7qQ=
+github.com/go-jimu/components v0.12.14 h1:mvQPl8484uJQ0RPXsHFeUqeTARLc/xnWYNVO6A53dAw=
+github.com/go-jimu/components v0.12.14/go.mod h1:jIO0QAupdnNHvsPH3TsXVM3OWEuvFrHxl5EJfTbcHgg=
+github.com/go-jimu/contrib/event/outbox/xorm v0.5.12 h1:uQ75ykPpjgOlRdupFOc7HPNlaiPgdXKA9ZKdgCNquW4=
+github.com/go-jimu/contrib/event/outbox/xorm v0.5.12/go.mod h1:y5Y7+kooGuy5e6xJEdXfX8My4IseTpzvkH3HLI9Jbas=
 github.com/go-jimu/contrib/message/kafka v0.5.8 h1:sD7B2FUxeeN+daRXgp9FFYW1JFPQDUs18oJqkYWM8y8=
 github.com/go-jimu/contrib/message/kafka v0.5.8/go.mod h1:if0ZvQ0G5lN7Ki1kr8dPsAIuQcAbC478AKDyYPZGhVo=
 github.com/go-jimu/contrib/transaction/xorm v0.5.5 h1:454lwQ1WqSghiGlMXhlP5bXjBhcP0IoJQ/XJ7mC9u6I=
