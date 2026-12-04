@@ -5,11 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-jimu/components/transaction"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
-	_ "github.com/go-sql-driver/mysql"
+	"github.com/go-sql-driver/mysql"
 	"github.com/samber/oops"
 	"go.uber.org/fx"
 	"xorm.io/xorm"
@@ -39,6 +42,10 @@ func (o Option) Validate() error {
 	if o.User == "" {
 		return errors.New("mysql user is required")
 	}
+	if strings.Contains(o.User, ":") {
+		// The DSN separates user from password at the first colon.
+		return errors.New("mysql user cannot contain ':'")
+	}
 	if o.Database == "" {
 		return errors.New("mysql database is required")
 	}
@@ -61,6 +68,22 @@ func (o Option) Validate() error {
 	return nil
 }
 
+// DSN returns the go-sql-driver/mysql data source name of the option. The
+// driver's Config formats it, so an IPv6 host is bracketed and the user,
+// password, and database name keep their exact values.
+func (o Option) DSN() string {
+	cfg := mysql.NewConfig()
+	cfg.User = o.User
+	cfg.Passwd = o.Password
+	cfg.Net = "tcp"
+	cfg.Addr = net.JoinHostPort(o.Host, strconv.Itoa(o.Port))
+	cfg.DBName = o.Database
+	cfg.ParseTime = true
+	cfg.Loc = time.UTC
+	cfg.Params = map[string]string{"charset": "utf8mb4"}
+	return cfg.FormatDSN()
+}
+
 // NewMySQLDriver creates the shared xorm engine and pings it on start. It does
 // not close the engine on stop: shutdown drains the entry points that run
 // transactions, and when the process exits MySQL rolls back any transaction
@@ -75,15 +98,7 @@ func NewMySQLDriver(
 	if err := option.Validate(); err != nil {
 		return nil, err
 	}
-	dsn := fmt.Sprintf(
-		"%s:%s@tcp(%s:%d)/%s?charset=utf8mb4&parseTime=true&loc=UTC",
-		option.User,
-		option.Password,
-		option.Host,
-		option.Port,
-		option.Database,
-	)
-	engine, err := xorm.NewEngine("mysql", dsn)
+	engine, err := xorm.NewEngine("mysql", option.DSN())
 	if err != nil {
 		return nil, oops.With("host", option.Host).
 			With("database", option.Database).
