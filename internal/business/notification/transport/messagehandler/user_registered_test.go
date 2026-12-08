@@ -1,4 +1,4 @@
-package messagesubscriber_test
+package messagehandler_test
 
 import (
 	"bytes"
@@ -12,12 +12,12 @@ import (
 	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/notification/application"
-	"github.com/go-jimu/template/internal/business/notification/transport/messagesubscriber"
+	"github.com/go-jimu/template/internal/business/notification/transport/messagehandler"
 	"github.com/samber/oops"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func TestUserRegisteredSubscriberAcceptsValidPublishedContract(t *testing.T) {
+func TestUserRegisteredHandlerAcceptsValidPublishedContract(t *testing.T) {
 	payload := &userintegrationv1.UserRegisteredV1{
 		UserId:     "user-1",
 		Name:       "Alice",
@@ -28,7 +28,7 @@ func TestUserRegisteredSubscriberAcceptsValidPublishedContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subscriber := messagesubscriber.NewUserRegisteredSubscriber(
+	handler := messagehandler.NewUserRegisteredHandler(
 		application.NewApplication(),
 	)
 	var logs bytes.Buffer
@@ -36,7 +36,7 @@ func TestUserRegisteredSubscriberAcceptsValidPublishedContract(t *testing.T) {
 		context.Background(),
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 	)
-	if err = subscriber.Handle(ctx, integrationMessage, payload); err != nil {
+	if err = handler.Handle(ctx, integrationMessage, payload); err != nil {
 		t.Fatal(err)
 	}
 	for _, field := range []string{
@@ -49,13 +49,13 @@ func TestUserRegisteredSubscriberAcceptsValidPublishedContract(t *testing.T) {
 	}
 }
 
-func TestUserRegisteredSubscriberRejectsIncompleteContract(t *testing.T) {
+func TestUserRegisteredHandlerRejectsIncompleteContract(t *testing.T) {
 	payload := &userintegrationv1.UserRegisteredV1{UserId: "user-1"}
 	integrationMessage, err := message.New(message.KindOf(payload), payload)
 	if err != nil {
 		t.Fatal(err)
 	}
-	subscriber := messagesubscriber.NewUserRegisteredSubscriber(
+	handler := messagehandler.NewUserRegisteredHandler(
 		application.NewApplication(),
 	)
 	var logs bytes.Buffer
@@ -63,7 +63,7 @@ func TestUserRegisteredSubscriberRejectsIncompleteContract(t *testing.T) {
 		context.Background(),
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 	)
-	if err = subscriber.Handle(ctx, integrationMessage, payload); err == nil {
+	if err = handler.Handle(ctx, integrationMessage, payload); err == nil {
 		t.Fatal("Handle() error = nil, want invalid payload error")
 	}
 	if !errors.Is(err, message.ErrPermanent) {
@@ -74,14 +74,14 @@ func TestUserRegisteredSubscriberRejectsIncompleteContract(t *testing.T) {
 		t.Fatalf("error context = %#v, want message_id %q", enhanced.Context(), integrationMessage.ID())
 	}
 	if logs.Len() != 0 {
-		t.Fatalf("message subscriber logged an inner error: %q", logs.String())
+		t.Fatalf("message handler logged an inner error: %q", logs.String())
 	}
 }
 
 // Intent: every way a payload breaks the published contract fails the same on
 // redelivery, so the error matches message.ErrPermanent and the consumer does
 // not retry it.
-func TestUserRegisteredSubscriberMarksContractViolationsPermanent(t *testing.T) {
+func TestUserRegisteredHandlerMarksContractViolationsPermanent(t *testing.T) {
 	valid := func() *userintegrationv1.UserRegisteredV1 {
 		return &userintegrationv1.UserRegisteredV1{
 			UserId:     "user-1",
@@ -107,9 +107,9 @@ func TestUserRegisteredSubscriberMarksContractViolationsPermanent(t *testing.T) 
 			if err != nil {
 				t.Fatal(err)
 			}
-			subscriber := messagesubscriber.NewUserRegisteredSubscriber(application.NewApplication())
+			handler := messagehandler.NewUserRegisteredHandler(application.NewApplication())
 
-			err = subscriber.Handle(context.Background(), integrationMessage, tc.payload)
+			err = handler.Handle(context.Background(), integrationMessage, tc.payload)
 			if !errors.Is(err, message.ErrPermanent) {
 				t.Fatalf("Handle() error = %v, want it to match message.ErrPermanent", err)
 			}
