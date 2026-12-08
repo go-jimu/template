@@ -3,11 +3,8 @@ package eventhandler
 
 import (
 	"context"
-	"log/slog"
-	"time"
 
 	"github.com/go-jimu/components/event/outbox"
-	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/user/domain"
@@ -41,7 +38,6 @@ func (*UserCreatedHandler) Name() string { return "user.publish-user-registered"
 // retry: consumers deduplicate by it. A returned error makes the Relay retry,
 // and the Relay logs it with the record and attempt.
 func (h *UserCreatedHandler) Handle(ctx context.Context, created domain.UserCreated) error {
-	startedAt := time.Now()
 	delivery, ok := outbox.DeliveryFrom(ctx)
 	if !ok {
 		return oops.With("event_kind", string(created.Kind())).
@@ -72,16 +68,5 @@ func (h *UserCreatedHandler) Handle(ctx context.Context, created domain.UserCrea
 			With("message_id", integrationMessage.ID()).
 			Wrap(err)
 	}
-	logging.FromContext(ctx).DebugContext(
-		ctx,
-		"integration message published",
-		slog.String("operation", "user.event.user_created"),
-		slog.String("outcome", "success"),
-		slog.String("event_kind", string(created.Kind())),
-		slog.String("user_id", created.UserID),
-		slog.String("message_id", integrationMessage.ID()),
-		slog.String("message_kind", string(integrationMessage.Kind())),
-		slog.Int64("elapsed_ms", time.Since(startedAt).Milliseconds()),
-	)
 	return nil
 }

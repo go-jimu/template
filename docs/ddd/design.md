@@ -185,9 +185,10 @@ with `logging.Error(err)`:
 - code that intentionally suppresses an error logs it at the suppression point.
 
 Completion records belong to the runtime, not to Application: the ConnectRPC
-interceptor records each request, and the message runtime wraps every
+interceptor records each request, the message runtime wraps every
 subscribed handler in `message.Logging` to record each handled message at
-Debug.
+Debug, and the event runtimes' trace Observer records each Domain Event
+handler run as a span.
 
 ## API logging
 

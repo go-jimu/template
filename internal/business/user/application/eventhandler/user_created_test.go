@@ -1,16 +1,12 @@
 package eventhandler_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"log/slog"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-jimu/components/event/outbox"
-	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/user/application/eventhandler"
@@ -43,11 +39,7 @@ func deliveryContext(ctx context.Context, attempt int) context.Context {
 func TestUserCreatedHandlerPublishesStableIntegrationMessage(t *testing.T) {
 	publisher := new(publisherSpy)
 	handler := eventhandler.NewUserCreatedHandler(publisher)
-	var logs bytes.Buffer
-	ctx := logging.NewContext(
-		context.Background(),
-		slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
-	)
+	ctx := context.Background()
 	occurredAt := time.Date(2026, 7, 10, 10, 0, 0, 0, time.UTC)
 
 	if err := handler.Handle(deliveryContext(ctx, 1), userCreated(occurredAt)); err != nil {
@@ -65,17 +57,6 @@ func TestUserCreatedHandlerPublishesStableIntegrationMessage(t *testing.T) {
 	}
 	if payload.GetUserId() != "user-1" || payload.GetOccurredAt().AsTime() != occurredAt {
 		t.Fatalf("payload = %#v", payload)
-	}
-	for _, field := range []string{
-		`"operation":"user.event.user_created"`,
-		`"level":"DEBUG"`,
-		`"outcome":"success"`,
-		`"event_kind":"user.created"`,
-		`"elapsed_ms":`,
-	} {
-		if !strings.Contains(logs.String(), field) {
-			t.Fatalf("completion log %q does not contain %s", logs.String(), field)
-		}
 	}
 }
 
