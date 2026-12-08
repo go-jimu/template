@@ -46,3 +46,26 @@ func TestXormSlogLevelIsTheLowestEnabledLevel(t *testing.T) {
 		}
 	}
 }
+
+// Intent: ShowSQL with no argument turns SQL logging on, as xorm's own
+// loggers do, instead of panicking.
+func TestXormSlogShowSQL(t *testing.T) {
+	logger := NewXormSlog(slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)))
+	logger.ShowSQL(false)
+	if logger.IsShowSQL() {
+		t.Fatal("ShowSQL(false) left SQL logging on")
+	}
+	logger.ShowSQL()
+	if !logger.IsShowSQL() {
+		t.Fatal("ShowSQL() left SQL logging off")
+	}
+}
+
+// Intent: xorm's records name their component as every other runtime's do.
+func TestXormSlogNamesItsComponent(t *testing.T) {
+	var logs bytes.Buffer
+	NewXormSlog(slog.New(slog.NewJSONHandler(&logs, nil))).Info("ping")
+	if !strings.Contains(logs.String(), `"component":"xorm"`) {
+		t.Fatalf("xorm log %q has no xorm component", logs.String())
+	}
+}
