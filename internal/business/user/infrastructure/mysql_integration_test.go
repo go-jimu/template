@@ -139,6 +139,28 @@ func TestMySQL(t *testing.T) {
 		}
 	})
 
+	t.Run("name prefix matches wildcards literally", func(t *testing.T) {
+		ctx := context.Background()
+		for index, name := range []string{"100% Juice", "100 Juice", "a_b", "axb", "c!d"} {
+			user, err := domain.NewUser(name, "current-pass", fmt.Sprintf("wildcard%d@example.com", index))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = repository.Save(ctx, user); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for prefix, want := range map[string]string{"100%": "100% Juice", "a_": "a_b", "c!": "c!d"} {
+			page, err := queries.List(ctx, query.ListFilter{NamePrefix: prefix, Limit: 10})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page.Users) != 1 || page.Users[0].Name != want {
+				t.Fatalf("List(prefix %q) = %+v, want only %q", prefix, page.Users, want)
+			}
+		}
+	})
+
 	t.Run("list query reads an index in order", func(t *testing.T) {
 		rows, err := engine.QueryString(
 			"EXPLAIN SELECT id, name, email FROM user_account " +

@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"strings"
 
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/domain"
@@ -47,15 +48,15 @@ func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter)
 		Cols("id", "name", "email").
 		Where("deleted_at = 0")
 	if filter.NamePrefix != "" {
-		session = session.Where("name LIKE ?", filter.NamePrefix+"%")
+		session = session.Where("name LIKE ? ESCAPE '!'", escapeLike(filter.NamePrefix)+"%")
 	}
 	if filter.After != "" {
 		session = session.Where("id < ?", filter.After)
 	}
 	rows := make([]userDO, 0, filter.Limit+1)
 	if err := session.Desc("id").Limit(filter.Limit + 1).Find(&rows); err != nil {
+		// The name prefix is personal data: it stays out of the error.
 		return query.UserPage{}, oops.With("operation", "user.query.list").
-			With("name_prefix", filter.NamePrefix).
 			With("after", filter.After).
 			With("limit", filter.Limit).
 			Wrap(err)
@@ -71,4 +72,14 @@ func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter)
 		page.Users[index] = userReadModelFromDO(&rows[index])
 	}
 	return page, nil
+}
+
+// likeEscaper escapes LIKE's wildcards and its escape character, '!', which
+// does not depend on the server's NO_BACKSLASH_ESCAPES mode.
+var likeEscaper = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
+
+// escapeLike returns s as a literal LIKE pattern, so a prefix holding % or _
+// matches those characters only.
+func escapeLike(s string) string {
+	return likeEscaper.Replace(s)
 }
