@@ -2,19 +2,16 @@ package application
 
 import "context"
 
-// ChangePassword is the protocol-neutral input for replacing credentials.
+// ChangePassword is the command of Application.ChangePassword.
 type ChangePassword struct {
 	UserID          string
 	CurrentPassword string
 	NewPassword     string
 }
 
-// ChangePassword loads one User and applies the credential behavior outside
-// any transaction, then saves the User and dispatches its Domain Events in
-// one transaction, so PasswordChanged is recorded exactly when the new
-// password is. The transaction holds only those writes: the load and the
-// password hashing take no connection from it, and the optimistic lock in
-// Save rejects a User changed since the load.
+// ChangePassword replaces a User's password and records PasswordChanged with
+// it. Save's optimistic lock rejects a User changed since the load with
+// domain.ErrConcurrentModification.
 func (a *Application) ChangePassword(ctx context.Context, cmd ChangePassword) error {
 	user, err := a.repository.Get(ctx, cmd.UserID)
 	if err != nil {

@@ -2,15 +2,15 @@ package application
 
 import "github.com/go-jimu/template/internal/business/user/domain"
 
-// User is the command-side result returned to Transport adapters. It carries
-// no Version: under the request-scoped lifecycle a post-Save version is stale.
+// User is a write use case's result for Transport adapters. It carries no
+// Version: Save leaves the Aggregate's Version stale (see domain.Repository).
 type User struct {
 	ID    string
 	Name  string
 	Email string
 }
 
-// AssembleUserEntity maps existing Domain state to the Application DTO.
+// AssembleUserEntity maps a User Aggregate to its result; nil stays nil.
 func AssembleUserEntity(entity *domain.User) *User {
 	if entity == nil {
 		return nil

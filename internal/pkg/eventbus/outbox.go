@@ -18,7 +18,7 @@ import (
 	"github.com/samber/oops"
 )
 
-// OutboxConfig contains the Outbox's Relay policy. Durations use Go syntax.
+// OutboxConfig configures the Relay. Durations use Go syntax.
 type OutboxConfig struct {
 	// Owner names this instance in record leases, at most 191 bytes. Empty
 	// means the hostname, the pod name in Kubernetes.
@@ -81,10 +81,10 @@ func (c OutboxConfig) parse() (outboxPolicy, error) {
 	return p, nil
 }
 
-// NewOutbox creates the Outbox on the business database: the Domain Event
-// dispatcher of use cases, whose Relay pkg.Lifecycle runs. Bounded contexts
-// bind their must-run handlers to the Outbox, which registers their event
-// types with the Registry. observer gets a span for each handler run.
+// NewOutbox creates the Outbox on the business database: the event.Dispatcher
+// use cases dispatch to, and the Relay pkg.Lifecycle runs. Bounded contexts
+// bind must-run handlers to it with outbox.Bind, which registers their event
+// types in registry. observer traces each handler run.
 func NewOutbox(
 	config Config,
 	db *jimuxorm.DB,
@@ -118,8 +118,8 @@ func NewOutbox(
 		})),
 		outbox.WithRetention(policy.retention),
 		outbox.WithBestEffort(bestEffort),
-		// A must-run handler continues the trace of the request that raised
-		// the event, however long after it runs, under a span of its own.
+		// A must-run handler stays on the trace of the request that raised the
+		// event, however much later it runs, under a span of its own.
 		outbox.WithPropagator(telemetry.ObservePropagator),
 		outbox.WithObserver(observer),
 	)

@@ -11,24 +11,25 @@ import (
 	"github.com/samber/oops"
 )
 
-// UserRegisteredSubscriber demonstrates a receiving-context Integration Message
-// boundary. The Notification module binds Handle with message.Bind, which
-// registers the UserRegisteredV1 payload and hands Handle only that type.
+// UserRegisteredSubscriber turns UserRegisteredV1 into a welcome
+// notification. The Notification module binds Handle with message.Bind, which
+// registers the payload type and hands Handle only that type.
 type UserRegisteredSubscriber struct {
 	application *application.Application
 }
 
-// NewUserRegisteredSubscriber creates the Notification Integration Message subscriber.
+// NewUserRegisteredSubscriber creates the UserRegisteredV1 subscriber.
 func NewUserRegisteredSubscriber(
 	application *application.Application,
 ) *UserRegisteredSubscriber {
 	return &UserRegisteredSubscriber{application: application}
 }
 
-// Handle validates the published payload before translating it into local work.
-// A payload that breaks the published contract fails the same way on every
-// delivery, so that error wraps message.ErrPermanent and the consumer does
-// not retry it. An application error stays retryable.
+// Handle validates the payload and delegates once to
+// Application.SendWelcomeNotification. A payload that breaks the published
+// contract fails the same way on every delivery, so its error wraps
+// message.ErrPermanent and the consumer drops it at once; an Application
+// error stays retryable.
 func (s *UserRegisteredSubscriber) Handle(
 	ctx context.Context,
 	integrationMessage message.Message,
@@ -52,8 +53,8 @@ func (s *UserRegisteredSubscriber) Handle(
 			With("user_id", payload.GetUserId()).
 			Wrap(fmt.Errorf("%w: %w", message.ErrPermanent, err))
 	}
-	// Translate User's published language into Notification's own. The message
-	// ID stays the same on redelivery, so it is the Reference.
+	// Translate User's published language into Notification's own; the message
+	// ID, the same on every redelivery, is the Reference.
 	if err := s.application.SendWelcomeNotification(ctx, application.SendWelcomeNotification{
 		Recipient: application.Recipient{
 			Address:     payload.GetEmail(),

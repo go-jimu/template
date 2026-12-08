@@ -32,7 +32,7 @@ func TestOptionValidate(t *testing.T) {
 	}
 }
 
-// The driver parses DSN back to the option's exact values, whatever
+// Intent: the driver parses DSN back to the option's exact values, whatever
 // characters they hold and whether the host is IPv6.
 func TestOptionDSN(t *testing.T) {
 	cases := []struct {

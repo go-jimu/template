@@ -23,9 +23,8 @@ func (handlerStub) Listening() []message.Kind { return []message.Kind{testKind} 
 func (h handlerStub) Handle(context.Context, message.Message) error { return h.err }
 
 // Intent: every handler subscribed through the runtime is wrapped in
-// message.Logging, so each handled message gets one Debug record without the
-// handler logging it; a failure is returned unchanged for the consumer's
-// failure policy, which logs it at its own level.
+// message.Logging, so each handled message gets one Debug record, and a
+// failure is returned unchanged for the consumer's failure policy to log.
 func TestLoggingSubscriberWrapsHandlers(t *testing.T) {
 	tests := []struct {
 		name    string

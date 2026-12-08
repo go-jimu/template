@@ -6,19 +6,46 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-func TestArchitectureAuthorityDocumentsExist(t *testing.T) {
-	for _, path := range []string{
-		"../docs/architecture.md",
-		"../docs/ddd/model.md",
-		"../docs/ddd/design.md",
-	} {
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("required architecture authority %s: %v", path, err)
+// Intent: a comment pointer into the README, a quoted heading followed by
+// "in README.md", names a heading the README has, so README edits cannot
+// leave it dangling.
+func TestCommentPointersNameReadmeSections(t *testing.T) {
+	readme, err := os.ReadFile("../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	headings := map[string]bool{}
+	for _, line := range strings.Split(string(readme), "\n") {
+		if title, ok := strings.CutPrefix(strings.TrimLeft(line, "#"), " "); ok && strings.HasPrefix(line, "#") {
+			headings[title] = true
+		}
+	}
+	commentBreak := regexp.MustCompile(`\n\s*//\s*`)
+	pointer := regexp.MustCompile(`"([^"]+)"\s+in\s+README\.md`)
+	for _, root := range []string{".", "../cmd"} {
+		err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || path == "architecture_test.go" {
+				return walkErr
+			}
+			source, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for _, match := range pointer.FindAllStringSubmatch(commentBreak.ReplaceAllString(string(source), " "), -1) {
+				if !headings[match[1]] {
+					t.Errorf("%s points to %q in README.md, which has no such heading", path, match[1])
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }

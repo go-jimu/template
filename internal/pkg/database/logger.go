@@ -68,7 +68,6 @@ func (l *XormSlog) Warnf(format string, v ...any) {
 // Level returns the most verbose level the handler enables, or LOG_OFF when
 // it enables none.
 func (l *XormSlog) Level() log.LogLevel {
-	// The most verbose enabled level, so search from Debug up.
 	for _, level := range []slog.Level{slog.LevelDebug, slog.LevelInfo, slog.LevelWarn, slog.LevelError} {
 		if l.logger.Enabled(context.TODO(), level) {
 			switch level {

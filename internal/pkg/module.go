@@ -1,4 +1,6 @@
-// Package pkg assembles shared runtime infrastructure.
+// Package pkg composes the process's shared runtime: Module provides the
+// shared resources and runtimes that bounded contexts depend on, and Lifecycle
+// runs the runtimes.
 package pkg
 
 import (
@@ -11,8 +13,8 @@ import (
 	"go.uber.org/fx"
 )
 
-// Module provides the shared runtime adapters used by bounded contexts.
-// Lifecycle starts and stops the ones that carry traffic.
+// Module provides the shared resources and runtimes. Lifecycle runs the
+// runtimes.
 var Module = fx.Module(
 	"internal.pkg",
 	fx.Provide(telemetry.NewTracerProvider),

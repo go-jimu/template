@@ -2,7 +2,7 @@
 // context propagation, and a TracerProvider that always creates trace and
 // span IDs but exports spans only when an OTLP endpoint is configured. The
 // trace ID is what correlates logs across RPCs, Domain Events, Kafka, and
-// services; see "Trace context" in docs/ddd/design.md.
+// services, and there is no separate request ID.
 //
 // Configuration is the standard OpenTelemetry environment: OTEL_SERVICE_NAME
 // and OTEL_RESOURCE_ATTRIBUTES name the service, OTEL_TRACES_SAMPLER picks
@@ -40,10 +40,9 @@ var Propagator propagation.TextMapPropagator = propagation.TraceContext{}
 // dispatcher carries it to its handlers.
 var ObservePropagator observe.Propagator = otelobs.NewPropagator(Propagator)
 
-// NewObserver returns the observe.Observer of the go-jimu runtimes: a span
-// for each Domain Event handler run, named "<component>.<action>", such as
-// "event.outbox.handle", a child of the span of the request that dispatched
-// the event. It records the handler's outcome and, for the Outbox, the
+// NewObserver returns the go-jimu runtimes' observe.Observer: one span per
+// Domain Event handler run, such as "event.outbox.handle", under the span of
+// the dispatching request, recording the outcome and, for the Outbox, the
 // record and attempt.
 func NewObserver(tracerProvider trace.TracerProvider) observe.Observer {
 	return otelobs.NewTraceObserver(tracerProvider)

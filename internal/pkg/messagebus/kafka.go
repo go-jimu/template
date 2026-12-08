@@ -1,7 +1,6 @@
-// Package messagebus provides the shared Integration Message Kafka runtime.
-// The constructor owns the client; pkg.Lifecycle runs consumption through
-// Consuming in its lifecycle.Group, so the consumer stops before the client
-// closes.
+// Package messagebus provides the shared Kafka runtime of Integration
+// Messages. NewKafka owns the client; pkg.Lifecycle runs the consumer through
+// Consuming, so the consumer stops before the client closes.
 package messagebus
 
 import (
@@ -38,8 +37,8 @@ type Option struct {
 	// HandlerTimeout bounds one handling of one message, such as "5s".
 	HandlerTimeout string `json:"handler-timeout" toml:"handler-timeout" yaml:"handler-timeout"`
 	// MaxPollRecords caps the records of one batch. A batch must finish
-	// within the rebalance timeout, so MaxPollRecords × HandlerTimeout stays
-	// below it.
+	// within the 60s rebalance timeout, so MaxPollRecords × HandlerTimeout
+	// stays below it.
 	MaxPollRecords int `json:"max-poll-records" toml:"max-poll-records" yaml:"max-poll-records"`
 }
 
@@ -52,7 +51,7 @@ const (
 	rebalanceTimeout = 60 * time.Second
 )
 
-// Validate checks Kafka configuration before opening the client.
+// Validate checks the option before NewKafka opens the client.
 func (o Option) Validate() error {
 	_, err := o.handlerTimeout()
 	return err
@@ -104,8 +103,8 @@ func (o Option) handlerTimeout() (time.Duration, error) {
 	return timeout, nil
 }
 
-// KafkaOut exposes provider-neutral message ports, the payload registry, and
-// the consumer, as Consuming, for pkg.Lifecycle.
+// KafkaOut provides the provider-neutral message ports, the payload registry,
+// and Consuming for pkg.Lifecycle.
 type KafkaOut struct {
 	fx.Out
 
@@ -124,12 +123,12 @@ type Consuming struct {
 	lifecycle.Service
 }
 
-// NewKafka creates the go-jimu Kafka publisher and consumer. It registers the
-// client ping and close; consumption runs through Consuming.
+// NewKafka creates the go-jimu Kafka publisher and consumer on one client,
+// which it pings on start and closes on stop.
 //
 // The client carries trace context in the record headers (kotel): a publish
 // injects the publisher's traceparent, and the consumer's handlers continue
-// the producer's trace; see "Trace context" in docs/ddd/design.md.
+// the producer's trace.
 func NewKafka(
 	fxLifecycle fx.Lifecycle,
 	option Option,
@@ -172,11 +171,10 @@ func NewKafka(
 		return KafkaOut{}, oops.With("operation", "kafka.consumer.create").Wrap(err)
 	}
 
-	// Closing the client is not resource cleanup; it is kept for two reasons.
-	// It leaves the consumer group, so a rolling deploy reassigns this
-	// member's partitions at once instead of after the session timeout. And
-	// the publisher shares the client, so it closes here, after the Outbox
-	// closes (pkg.Lifecycle), whose handlers still publish.
+	// Closing the client leaves the consumer group, so a rolling deploy
+	// reassigns this member's partitions at once instead of after the session
+	// timeout. It closes in this stop hook, after pkg.Lifecycle has shut the
+	// Relay down, because must-run handlers publish through it.
 	fxLifecycle.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
 			if err := client.Ping(ctx); err != nil {
@@ -190,8 +188,8 @@ func NewKafka(
 		},
 	})
 
-	// Run's ctx carries values only, the logger the handlers log through:
-	// Shutdown stops the consumer.
+	// Run's ctx carries values only, the handlers' logger: Shutdown stops the
+	// consumer.
 	consuming := lifecycle.Adapt("messagebus.kafka", consumer,
 		lifecycle.WithRunContext(func() context.Context {
 			return logging.NewContext(context.Background(), kafkaLogger)
@@ -231,9 +229,8 @@ func failurePolicy(name string) jimukafka.FailurePolicy {
 }
 
 // loggingSubscriber wraps every subscribed handler in message.Logging, so the
-// runtime, not each handler, records each handled message at Debug. The
-// consumer logs a failure at the level its failure policy implies: Warn for
-// a retry, Error for a dropped message.
+// runtime records each handled message at Debug. A failure is logged by the
+// consumer, at Warn for a retry and Error for a dropped message.
 type loggingSubscriber struct {
 	subscriber message.Subscriber
 	logger     *slog.Logger

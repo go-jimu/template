@@ -7,7 +7,7 @@ var (
 	ErrUserNotFound = errors.New("user not found")
 	// ErrConcurrentModification means a stale Aggregate version was saved.
 	ErrConcurrentModification = errors.New("user was modified concurrently")
-	// ErrInvalidUser means the Aggregate cannot satisfy its required business data.
+	// ErrInvalidUser means User data breaks an invariant.
 	ErrInvalidUser = errors.New("invalid user")
 	// ErrInvalidPassword means a raw password violates the credential policy.
 	ErrInvalidPassword = errors.New("password must contain between 8 and 72 bytes")

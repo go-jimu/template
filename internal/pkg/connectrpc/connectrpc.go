@@ -3,14 +3,13 @@
 // gRPC's standard health-checking service (see NewServer).
 //
 // A contract is public or private by its proto package (proto/<context>/public
-// or proto/<context>/private), not by listener. Which procedures leave the
-// deployment is decided by the gateway's routes; see "Inbound protocol
-// boundary" in docs/ddd/design.md.
+// or proto/<context>/private), not by listener; the gateway's routes decide
+// which procedures leave the deployment. See "Contracts and exposure" in
+// README.md.
 //
-// The server is a lifecycle.Service and Exiter. pkg.Lifecycle runs it in its
-// lifecycle.Group through Serving, so it stops taking requests before the
-// runtimes behind it shut down, and a server that stops on its own ends the
-// process.
+// pkg.Lifecycle runs the server through Serving, so it stops taking requests
+// before the runtimes behind it shut down, and a server that stops on its own
+// ends the process.
 package connectrpc
 
 import (
@@ -35,9 +34,9 @@ import (
 	"go.uber.org/fx"
 )
 
-// LivenessService is the health-check service name that reports whether the
-// process is alive: SERVING for as long as it runs. The empty service name
-// reports readiness.
+// LivenessService is the health-check service name that reports liveness:
+// SERVING for as long as the process runs. The empty service name reports
+// readiness.
 const LivenessService = "liveness"
 
 // Option contains ConnectRPC server runtime settings.
@@ -45,14 +44,14 @@ type Option struct {
 	// Addr is the listen address, such as ":8080".
 	Addr string `json:"addr" yaml:"addr" toml:"addr"`
 	// ShutdownDelay is how long the server keeps serving while it reports
-	// NOT_SERVING for readiness before it closes its listener, so load balancers stop
-	// routing first, such as "5s". Empty means no delay. It counts against
-	// the process stop timeout.
+	// NOT_SERVING for readiness, so load balancers stop routing before it
+	// closes its listener, such as "5s". Empty means no delay. It counts
+	// against the process stop timeout.
 	ShutdownDelay string `json:"shutdown-delay" yaml:"shutdown-delay" toml:"shutdown-delay"`
 }
 
-// Validate checks the ConnectRPC component's own configuration: the address
-// resolves and the shutdown delay is a duration that is not negative.
+// Validate checks that the address resolves and the shutdown delay is a
+// duration that is not negative.
 func (o Option) Validate() error {
 	_, err := o.shutdownDelay()
 	return err
@@ -89,8 +88,8 @@ func (o Option) validateAddress() error {
 	return nil
 }
 
-// Server is the listener and the connect.Server that dispatches its RPCs.
-// Every RPC runs through the shared interceptor (see NewCarrier).
+// Server is what bounded contexts register their handlers on. Every RPC runs
+// through the shared interceptor (see Carrier).
 type Server interface {
 	// Registry is the connect.Server that generated code registers handlers
 	// on, such as userv1connect.RegisterUserServiceHandler(s.Registry(), h),
@@ -103,8 +102,8 @@ type Server interface {
 	Address() string
 }
 
-// ServeOut exposes the server to bounded contexts, and to pkg.Lifecycle as
-// the lifecycle.Service that serves requests.
+// ServeOut provides the server to bounded contexts as Server, and to
+// pkg.Lifecycle as Serving.
 type ServeOut struct {
 	fx.Out
 
@@ -113,10 +112,15 @@ type ServeOut struct {
 }
 
 // Serving is the server as a lifecycle.Service, also a lifecycle.Exiter.
-// Start mounts the registered procedures, binds the listener, and serves;
+//
+// Start mounts the registered procedures, binds the listener, and serves. It
+// returns lifecycle.ErrAlreadyRunning after a Start and lifecycle.ErrStopped
+// after Shutdown.
+//
 // Shutdown reports NOT_SERVING for readiness, keeps serving for the shutdown
 // delay so load balancers stop routing, then closes the listener and drains
-// requests, all within its ctx.
+// requests. Its ctx bounds all of it, the delay included; later calls return
+// the first call's error.
 type Serving struct {
 	lifecycle.Service
 }
@@ -155,14 +159,12 @@ var (
 // HTTP/2 (h2c), accepts the Connect, gRPC, and gRPC-Web protocols, and keeps
 // connect-go's default 4 MiB limit per received message.
 //
-// It registers grpc.health.v1.Health, which Kubernetes gRPC probes and
-// gateway health checks call: the empty service name reports readiness,
-// SERVING from start until shutdown begins, so load balancers stop routing
-// first; LivenessService reports that the process is alive.
+// It registers grpc.health.v1.Health for Kubernetes gRPC probes and gateway
+// health checks: readiness, the empty service name, is SERVING from start
+// until shutdown begins; LivenessService is SERVING while the process runs.
 //
 // Every RPC but health checks continues the caller's trace from its
-// traceparent header, or starts one, before the Carrier logs it; see "Trace
-// context" in docs/ddd/design.md.
+// traceparent header, or starts one, before the Carrier logs it.
 func NewServer(
 	option Option,
 	logger *slog.Logger,
@@ -215,9 +217,6 @@ func NewServer(
 	return ServeOut{Server: s, Serving: Serving{s}}, nil
 }
 
-// Start mounts the registered procedures, binds the listener, and serves. It
-// returns lifecycle.ErrAlreadyRunning after a Start and lifecycle.ErrStopped
-// after Shutdown.
 func (s *server) Start(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -252,10 +251,6 @@ func (s *server) Start(ctx context.Context) error {
 	return nil
 }
 
-// Shutdown reports NOT_SERVING for readiness, keeps serving for the shutdown
-// delay so load balancers stop routing, then closes the listener and drains
-// requests. ctx bounds the whole shutdown, the delay included. Later calls
-// return the first call's error.
 func (s *server) Shutdown(ctx context.Context) error {
 	s.shutdownOnce.Do(func() {
 		s.mu.Lock()
@@ -316,7 +311,6 @@ func (s *server) serve(listener net.Listener, exited chan struct{}) {
 	close(exited)
 }
 
-// Registry returns the connect.Server that handlers register on.
 func (s *server) Registry() *connect.Server {
 	return s.registry
 }
@@ -331,8 +325,6 @@ func (s *server) mount() {
 	}
 }
 
-// Address returns the bound address after startup or the configured address
-// before startup.
 func (s *server) Address() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()

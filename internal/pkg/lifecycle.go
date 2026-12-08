@@ -16,36 +16,29 @@ import (
 )
 
 // Lifecycle runs the process's runtimes, the components that run work, in one
-// lifecycle.Group: the best-effort dispatcher, the Outbox's Relay, the Kafka
-// consumer, and the ConnectRPC server, in that order. One Fx hook starts the
-// Group and shuts it down. List Lifecycle after every bounded-context module,
-// so the handlers they subscribe are already registered.
+// lifecycle.Group that one Fx hook starts and shuts down. List it after every
+// bounded-context module, so their handlers are bound before the runtimes
+// start.
 //
-// Shared resources, such as the MySQL pool, the Kafka client, and the
-// TracerProvider, stay in their constructors' Fx hooks. Their constructors
-// run before Lifecycle, so their hooks start before the Group and stop after
-// it, and every runtime can use them until it has stopped.
-//
-// The Group starts the runtimes in order and rolls back the started ones when
-// one fails to start:
+// The Group starts the runtimes in this order, and shuts the started ones down
+// in reverse when one fails to start:
 //
 //  1. The best-effort dispatcher, so the Outbox can hand it the events of the
 //     first commit.
 //  2. The Relay, so the records of the first requests are handed to it at
 //     commit.
-//  3. The entry points: the consumer, once it reached a broker, then the
-//     server. A task worker or scheduler added later belongs here.
+//  3. The entry points: the Kafka consumer, once it reached a broker, then the
+//     ConnectRPC server. A task worker or scheduler added later belongs here.
 //
-// Shutdown runs them in reverse, so that every running execution reaches its
-// end: committed or rolled back, acknowledged or left for redelivery.
-// Entry points stop taking work and finish what is running; the Relay lets its
-// running records finish, and a record it does not finish stays in the
-// database for the next instance; the best-effort dispatcher handles the
-// follow-ups of the events already committed, and only it loses work when it
-// runs out of time.
+// Shutdown runs them in reverse and lets each finish its running work: a
+// record or message left unfinished stays for the next instance or
+// redelivery, and only the best-effort dispatcher loses work when time runs
+// out. A runtime that stops serving on its own shuts the process down.
 //
-// A runtime that stops serving on its own, such as a server whose accept loop
-// fails, shuts the process down.
+// Shared resources, such as the MySQL pool, the Kafka client, and the
+// TracerProvider, stay in their constructors' Fx hooks, which start before
+// the Group and stop after it. The Group and the Fx hooks share one deadline,
+// fx.StopTimeout, so their timeouts add up; see "Shutdown" in README.md.
 var Lifecycle = fx.Module(
 	"internal.lifecycle",
 	fx.Invoke(func(

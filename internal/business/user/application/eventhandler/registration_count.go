@@ -22,13 +22,13 @@ type RegistrationCounter interface {
 }
 
 // RegistrationCountHandler projects UserCreated into the number of Users
-// registered per UTC day. It is a must-run handler: the Outbox records
-// UserCreated with the User, so no registration goes uncounted.
+// registered per UTC day. It is a must-run handler, so no registration goes
+// uncounted.
 //
-// A count is not idempotent, and the Relay runs a record at least once, so
-// Handle adds the count and calls outbox.MarkDone in one transaction of the
-// Outbox's database: the count and the record's progress commit together, and
-// a rerun of a counted event changes nothing.
+// The Relay runs a record at least once and a count is not idempotent, so
+// Handle adds the count and calls outbox.MarkDone in one transaction on the
+// Outbox's database: the count and the record's progress commit together,
+// and a rerun of a counted event changes nothing.
 type RegistrationCountHandler struct {
 	transactor transaction.Transactor
 	counter    RegistrationCounter
@@ -42,13 +42,12 @@ func NewRegistrationCountHandler(
 	return &RegistrationCountHandler{transactor: transactor, counter: counter}
 }
 
-// Name keys this handler's outbox records; it stays the same across
-// versions.
+// Name is the handler's stable name; it keys the handler's outbox records.
 func (*RegistrationCountHandler) Name() string { return "user.count-daily-registrations" }
 
 // Handle counts the registration on the UTC day the User was created. An
-// event without its creation time cannot be placed on a day, which every
-// rerun repeats, so it fails its record with outbox.ErrPermanent.
+// event without its creation time fails the same way on every rerun, so it
+// fails its record with outbox.ErrPermanent.
 func (h *RegistrationCountHandler) Handle(ctx context.Context, created domain.UserCreated) error {
 	if created.OccurredAt.IsZero() {
 		return oops.With("user_id", created.UserID).
@@ -63,9 +62,8 @@ func (h *RegistrationCountHandler) Handle(ctx context.Context, created domain.Us
 	})
 }
 
-// RegistrationDay returns the UTC calendar day of t, at midnight: a User
-// counts on the same day whatever the time zone of the instance that handles
-// the event.
+// RegistrationDay returns the UTC calendar day of t, at midnight, so a User
+// counts on the same day whatever the time zone of the handling instance.
 func RegistrationDay(t time.Time) time.Time {
 	year, month, day := t.UTC().Date()
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)

@@ -1,3 +1,6 @@
+// Command server runs the service: it loads configs/server, selects the
+// bounded-context modules, sets process timeouts, and runs Fx. Run it from
+// the repository root.
 package main
 
 import (
@@ -33,8 +36,9 @@ type Option struct {
 // configDirectory is relative to the repository root, where the server runs.
 const configDirectory = "./configs/server"
 
-// application lists the modules in start order. pkg.Lifecycle comes last so
-// it can order the runtimes the bounded contexts registered with.
+// application lists the modules in start order. pkg.Lifecycle comes last, so
+// the bounded contexts have bound their handlers before it starts the
+// runtimes.
 func application(option Option) fx.Option {
 	return fx.Options(
 		fx.Supply(option),

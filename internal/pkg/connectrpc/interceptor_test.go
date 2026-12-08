@@ -48,9 +48,9 @@ func TestCarrierLogsReturnedErrorOnceAtTheOuterBoundary(t *testing.T) {
 }
 
 // Intent: an RPC failure is logged at the level of what it means for the
-// service: an outcome the client caused, such as an unknown id on the public
-// API, is Info like any answered request; a transient dependency failure is
-// Warn; a server fault is Error, so error alerts mean a fault.
+// service: Info for an outcome the client caused, such as an unknown id, Warn
+// for a transient dependency failure, and Error for a server fault, so error
+// alerts mean a fault.
 func TestCarrierLevelsFailuresByCode(t *testing.T) {
 	tests := []struct {
 		code connect.Code

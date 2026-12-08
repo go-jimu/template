@@ -16,7 +16,7 @@ type userQueryRepository struct {
 
 var _ query.Repository = (*userQueryRepository)(nil)
 
-// NewUserQueryRepository creates the User product read-model Repository.
+// NewUserQueryRepository creates the MySQL query.Repository.
 func NewUserQueryRepository(engine *xorm.Engine) query.Repository {
 	return &userQueryRepository{engine: engine}
 }
@@ -42,7 +42,7 @@ func (r *userQueryRepository) Get(ctx context.Context, userID string) (query.Use
 }
 
 // List returns one keyset page of non-deleted User read models, newest first.
-// UUIDv7 IDs sort in creation order, so the ID alone is a stable cursor.
+// It fetches one extra row to tell whether a next page exists.
 func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter) (query.UserPage, error) {
 	session := r.engine.Context(ctx).
 		Cols("id", "name", "email").
@@ -74,8 +74,8 @@ func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter)
 	return page, nil
 }
 
-// likeEscaper escapes LIKE's wildcards and its escape character, '!', which
-// does not depend on the server's NO_BACKSLASH_ESCAPES mode.
+// likeEscaper escapes LIKE's wildcards and its escape character, '!', chosen
+// because it works whatever the server's NO_BACKSLASH_ESCAPES mode.
 var likeEscaper = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
 
 // escapeLike returns s as a literal LIKE pattern, so a prefix holding % or _

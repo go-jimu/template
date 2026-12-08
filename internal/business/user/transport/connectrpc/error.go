@@ -12,13 +12,12 @@ import (
 // mapError translates an Application error into the Connect error sent to the
 // client. Outcomes the client can act on carry the error's message; any other
 // error becomes CodeInternal with a fixed message. The original error stays
-// the cause in every case, never sent but visible to errors.Is and to the
-// interceptor's log.
+// the cause, never sent but visible to errors.Is and the interceptor's log.
 //
 // Transaction outcomes and context ends carry a fixed message, since they
-// wrap the driver's or the network's error, such as a dial address. An unknown commit outcome comes first: a commit cut short by a
-// cancelled ctx may still have committed, so the client checks before it
-// retries.
+// wrap the driver's or the network's error, such as a dial address. An
+// unknown commit outcome is matched first: a commit cut short by a canceled
+// ctx may still have committed, so the client checks before it retries.
 func mapError(err error) error {
 	switch {
 	case errors.Is(err, transaction.ErrOutcomeUnknown):

@@ -18,7 +18,8 @@ import (
 	"github.com/samber/oops"
 )
 
-// Config contains Domain Event dispatcher runtime settings.
+// Config configures the two Domain Event dispatchers: its own fields the
+// best-effort dispatcher, and Outbox the Relay. Durations use Go syntax.
 type Config struct {
 	BufferSize     int          `json:"buffer-size" toml:"buffer-size" yaml:"buffer-size"`
 	Workers        int          `json:"workers" toml:"workers" yaml:"workers"`
@@ -26,7 +27,7 @@ type Config struct {
 	Outbox         OutboxConfig `json:"outbox" toml:"outbox" yaml:"outbox"`
 }
 
-// Validate checks the Domain Event dispatchers' own configuration.
+// Validate checks Config, Outbox included.
 func (c Config) Validate() error {
 	if c.BufferSize < 1 {
 		return fmt.Errorf("eventbus buffer-size must be positive")
@@ -46,10 +47,10 @@ func (c Config) Validate() error {
 	return c.Outbox.Validate()
 }
 
-// NewBestEffort creates the in-memory dispatcher of best-effort handlers:
-// handlers whose effects may be lost, such as cache invalidation. It receives
-// every Domain Event of a committed transaction from the Outbox. observer
-// gets a span for each handler run.
+// NewBestEffort creates the in-memory dispatcher of best-effort handlers,
+// such as cache invalidation, whose effect may be lost. The Outbox hands it
+// every committed Domain Event; contexts bind handlers to the returned
+// event.Subscriber with event.Bind. observer traces each handler run.
 func NewBestEffort(
 	config Config,
 	logger *slog.Logger,
@@ -71,9 +72,8 @@ func NewBestEffort(
 		inmem.WithBufferSize(config.BufferSize),
 		inmem.WithWorkers(config.Workers),
 		inmem.WithHandlerTimeout(handlerTimeout),
-		// Handlers continue the trace of the Dispatch caller, so a handler, and
-		// what it publishes, stays on the trace of the request that raised the
-		// event, under a span of its own.
+		// A handler, and what it publishes, stays on the trace of the request
+		// that raised the event, under a span of its own.
 		inmem.WithPropagator(telemetry.ObservePropagator),
 		inmem.WithObserver(observer),
 		// Handlers log through this logger and name the event themselves.

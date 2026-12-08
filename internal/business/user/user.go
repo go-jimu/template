@@ -15,7 +15,8 @@ import (
 	"go.uber.org/fx"
 )
 
-// Module wires User Domain, Application, Transport, and Infrastructure objects.
+// Module wires the User context's Domain, Application, Transport, and
+// Infrastructure.
 var Module = fx.Module(
 	"business.user",
 	fx.Provide(
@@ -28,12 +29,12 @@ var Module = fx.Module(
 		userconnectrpc.NewHandler,
 		userconnectrpc.NewProfileHandler,
 	),
-	// Bind each must-run Domain Event Handler to the Outbox: Bind registers
-	// its event type and subscribes it under the handler's Name.
+	// Bind each must-run handler to the Outbox under its stable Name;
+	// outbox.Bind also registers its event type.
 	fx.Invoke(func(relay *outbox.Outbox, counts *eventhandler.RegistrationCountHandler) error {
 		return outbox.Bind(relay, counts.Name(), counts.Handle)
 	}),
-	// Publish the context's Integration Messages through the Outbox.
+	// Bind the context's Integration Messages to the Relay.
 	fx.Invoke(publication.Bind),
 	fx.Invoke(func(
 		handler userv1connect.UserServiceHandler,

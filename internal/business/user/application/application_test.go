@@ -79,8 +79,8 @@ func newApplication(
 	return application.NewApplication(manager, repository, dispatcher), driver
 }
 
-// Intent: the User and its events are written in one committed transaction,
-// so the Outbox records the events exactly when the User is saved.
+// Intent: the User and its events commit in one transaction, so the Outbox
+// records the events exactly when the User is saved.
 func TestCreateUserSavesAndDispatchesInOneTransaction(t *testing.T) {
 	order := make([]string, 0, 2)
 	repository := &repositoryFake{order: &order}
@@ -146,10 +146,9 @@ func TestCreateUserRollsBackWhenDispatchFails(t *testing.T) {
 	}
 }
 
-// Intent: the new password and PasswordChanged are written in one committed
-// transaction, so the Outbox records the change exactly when it is saved; the
-// load and the password hashing run before it, so the transaction holds only
-// the writes.
+// Intent: the new password and PasswordChanged commit in one transaction, and
+// the load and the password hashing run before it, so it holds only the
+// writes.
 func TestChangePasswordSavesAndDispatchesInOneTransaction(t *testing.T) {
 	user, err := domain.NewUser("Alice", "current-pass", "alice@example.com")
 	if err != nil {

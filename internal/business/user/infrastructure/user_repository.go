@@ -1,3 +1,7 @@
+// Package infrastructure implements the User context's ports on MySQL through
+// xorm: the write Repository with optimistic locking, the QueryRepository,
+// and the daily registrations counter. Data Objects are separate types,
+// converted explicitly in convert.go.
 package infrastructure
 
 import (
@@ -18,8 +22,8 @@ type userRepository struct {
 
 var _ domain.Repository = (*userRepository)(nil)
 
-// NewUserRepository creates the xorm-backed User Aggregate Repository. Its
-// statements run in the use case's transaction when there is one.
+// NewUserRepository creates the MySQL domain.Repository. Its statements run in
+// the use case's transaction when there is one.
 func NewUserRepository(db *jimuxorm.DB) domain.Repository {
 	return &userRepository{db: db}
 }
@@ -54,7 +58,8 @@ func (r *userRepository) Get(ctx context.Context, userID string) (*domain.User, 
 	return user, nil
 }
 
-// Save inserts a new User or updates an existing User with optimistic locking.
+// Save inserts a new User at version 1, or updates one whose version still
+// matches and increments it.
 func (r *userRepository) Save(ctx context.Context, user *domain.User) error {
 	if user == nil {
 		return oops.With("operation", "user.save").Wrap(errors.New("nil aggregate"))

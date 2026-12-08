@@ -1,4 +1,5 @@
-// Package notification demonstrates an Integration Message consuming bounded context.
+// Package notification assembles the Notification bounded context, which
+// consumes the User context's UserRegisteredV1 Integration Message.
 package notification
 
 import (

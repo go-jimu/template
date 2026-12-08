@@ -1,3 +1,5 @@
+// Command client calls a local server once through each contract: it creates
+// a User through the private contract and reads its public profile.
 package main
 
 import (

@@ -2,15 +2,14 @@
 // adapter: Bind lists the messages the context publishes, and each
 // translation turns a Domain Event into one of them.
 //
-// Bind binds each translation to the Outbox with publish.Bind. The Relay
-// runs it on the stored event and publishes the message through the
-// message.Publisher, the Kafka producer, until Publish succeeds, under the
-// event's Delivery key as the message ID; the consumer deduplicates the
-// retries by it.
+// Bind binds each translation to the Outbox with publish.Bind, as a must-run
+// handler. The Relay runs it on the stored event and publishes the message
+// through message.Publisher until Publish succeeds, with the event's Delivery
+// key as the message ID, so the consumer deduplicates retries by ID.
 //
 // A translation runs again on every retry, and on records written by an older
-// version, so it reads only the event: never the clock, and every field an
-// older event may lack is treated as its zero value. Which fields leave the
+// version, so it is a function of the event alone: it reads no clock, and a
+// field an older event lacks reads as its zero value. Which fields leave the
 // context is the published contract's decision, in proto/user/integration.
 package publication
 
@@ -25,18 +24,16 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// PasswordChangedHandler names the must-run handler that publishes
-// PasswordChangedV1. It keys the handler's outbox records, so it stays the
-// same across versions.
+// PasswordChangedHandler is the stable name of the must-run handler that
+// publishes PasswordChangedV1; it keys the handler's outbox records.
 const PasswordChangedHandler = "user.publish-password-changed"
 
-// UserRegisteredHandler names the must-run handler that publishes
-// UserRegisteredV1. It keys the handler's outbox records, so it stays the same
-// across versions.
+// UserRegisteredHandler is the stable name of the must-run handler that
+// publishes UserRegisteredV1; it keys the handler's outbox records.
 const UserRegisteredHandler = "user.publish-user-registered"
 
-// Bind registers every Integration Message the User context publishes, one
-// line each, on the Outbox's Relay, which publishes them through publisher.
+// Bind binds every Integration Message the User context publishes, one line
+// each, to the Relay, which publishes them through publisher.
 func Bind(relay *outbox.Outbox, publisher message.Publisher) error {
 	return errors.Join(
 		publish.Bind(relay, UserRegisteredHandler, publisher, UserRegistered),

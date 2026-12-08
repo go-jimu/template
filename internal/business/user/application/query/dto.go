@@ -1,6 +1,6 @@
 package query
 
-// User is the read-side representation returned by User queries.
+// User is the read model of one User.
 type User struct {
 	ID    string
 	Name  string

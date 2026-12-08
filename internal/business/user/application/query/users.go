@@ -1,3 +1,6 @@
+// Package query is the User context's read side: query objects that serve
+// read models straight from a QueryRepository, without loading the Aggregate
+// or opening a transaction.
 package query
 
 import "context"
@@ -7,7 +10,7 @@ const (
 	maximumPageSize = 100
 )
 
-// ListUsers is the untrusted list query from a Transport adapter.
+// ListUsers is the list query from a Transport adapter, not yet normalized.
 type ListUsers struct {
 	NamePrefix string
 	PageSize   int
@@ -16,7 +19,7 @@ type ListUsers struct {
 	After string
 }
 
-// Users serves User reads straight from the read model. Reads have no
+// Users serves User reads straight from the Repository. Reads have no
 // invariant, transaction, or Domain Event, so they skip the Aggregate and
 // the write-side Application.
 type Users struct {
@@ -33,7 +36,8 @@ func (q *Users) Get(ctx context.Context, userID string) (User, error) {
 	return q.repository.Get(ctx, userID)
 }
 
-// List normalizes the page size and returns one page, newest User first.
+// List returns one page, newest User first. A page size below 1 means 20,
+// and one above 100 means 100.
 func (q *Users) List(ctx context.Context, input ListUsers) (UserPage, error) {
 	pageSize := input.PageSize
 	if pageSize < 1 {

@@ -7,16 +7,14 @@ import (
 )
 
 const (
-	// EventKindUserCreated identifies the UserCreated Domain Event inside the User context.
+	// EventKindUserCreated is the Kind of UserCreated.
 	EventKindUserCreated event.Kind = "user.created"
-	// EventKindPasswordChanged identifies the PasswordChanged Domain Event.
+	// EventKindPasswordChanged is the Kind of PasswordChanged.
 	EventKindPasswordChanged event.Kind = "user.password-changed"
 )
 
-// UserCreated records the fact that a new User Aggregate was created.
-//
-// Its JSON form is stored in outbox records until the Relay runs them, so the
-// tags are a contract: add fields, and keep existing names decodable.
+// UserCreated records that a User was registered. Its json tags are a stored
+// contract (see the package doc).
 type UserCreated struct {
 	UserID     string    `json:"user_id"`
 	Name       string    `json:"name"`
@@ -30,11 +28,9 @@ func (UserCreated) Kind() event.Kind { return EventKindUserCreated }
 // Key implements event.Keyed, so the events of one User are handled in order.
 func (e UserCreated) Key() string { return e.UserID }
 
-// PasswordChanged records that a User replaced their password. It carries no
-// credential, only the fact.
-//
-// Its JSON form is stored in outbox records until the Relay runs them, so the
-// tags are a contract: add fields, and keep existing names decodable.
+// PasswordChanged records that a User replaced their password: the fact
+// alone, without the credential. Its json tags are a stored contract (see the
+// package doc).
 type PasswordChanged struct {
 	UserID     string    `json:"user_id"`
 	OccurredAt time.Time `json:"occurred_at"`

@@ -9,7 +9,7 @@ import (
 	"github.com/go-jimu/components/logging"
 )
 
-// Application is the Notification context's entry point for Transport
+// Application holds the Notification use cases, called by Transport
 // adapters.
 type Application struct{}
 
