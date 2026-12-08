@@ -5,45 +5,36 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/go-jimu/components/ddd/message"
+	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/notification/application"
 	"github.com/samber/oops"
 )
 
-// UserRegisteredSubscriber demonstrates a receiving-context Integration Message boundary.
+// UserRegisteredSubscriber turns UserRegisteredV1 into a welcome
+// notification. The Notification module binds Handle with message.Bind, which
+// registers the payload type and hands Handle only that type.
 type UserRegisteredSubscriber struct {
 	application *application.Application
 }
 
-var _ message.Handler = (*UserRegisteredSubscriber)(nil)
-
-// NewUserRegisteredSubscriber creates the Notification Integration Message subscriber.
+// NewUserRegisteredSubscriber creates the UserRegisteredV1 subscriber.
 func NewUserRegisteredSubscriber(
 	application *application.Application,
 ) *UserRegisteredSubscriber {
 	return &UserRegisteredSubscriber{application: application}
 }
 
-// Listening returns the stable published contract consumed by Notification.
-func (*UserRegisteredSubscriber) Listening() []message.Kind {
-	return []message.Kind{message.KindOf(&userintegrationv1.UserRegisteredV1{})}
-}
-
-// Handle validates the published payload before translating it into local work.
-// A payload that breaks the published contract fails the same way on every
-// delivery, so that error wraps message.ErrPermanent and the consumer does
-// not retry it. An application error stays retryable.
+// Handle validates the payload and delegates once to
+// Application.SendWelcomeNotification. A payload that breaks the published
+// contract fails the same way on every delivery, so its error wraps
+// message.ErrPermanent and the consumer drops it at once; an Application
+// error stays retryable.
 func (s *UserRegisteredSubscriber) Handle(
 	ctx context.Context,
 	integrationMessage message.Message,
+	payload *userintegrationv1.UserRegisteredV1,
 ) error {
-	payload, ok := integrationMessage.Payload().(*userintegrationv1.UserRegisteredV1)
-	if !ok {
-		return oops.With("message_id", integrationMessage.ID()).
-			With("message_kind", string(integrationMessage.Kind())).
-			Wrapf(message.ErrPermanent, "unexpected integration message payload %T", integrationMessage.Payload())
-	}
 	if payload.GetUserId() == "" || payload.GetName() == "" || payload.GetEmail() == "" {
 		return oops.With("message_id", integrationMessage.ID()).
 			With("message_kind", string(integrationMessage.Kind())).
@@ -62,8 +53,8 @@ func (s *UserRegisteredSubscriber) Handle(
 			With("user_id", payload.GetUserId()).
 			Wrap(fmt.Errorf("%w: %w", message.ErrPermanent, err))
 	}
-	// Translate User's published language into Notification's own. The message
-	// ID stays the same on redelivery, so it is the Reference.
+	// Translate User's published language into Notification's own; the message
+	// ID, the same on every redelivery, is the Reference.
 	if err := s.application.SendWelcomeNotification(ctx, application.SendWelcomeNotification{
 		Recipient: application.Recipient{
 			Address:     payload.GetEmail(),

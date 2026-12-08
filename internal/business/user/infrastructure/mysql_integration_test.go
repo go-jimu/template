@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -23,14 +24,17 @@ import (
 func newMySQLEngine(t *testing.T) *xorm.Engine {
 	t.Helper()
 	ctx := context.Background()
+	// Every migration, in order: Glob sorts by name, and names start with
+	// their number.
+	migrations, err := filepath.Glob("../../../../migrations/*.sql")
+	if err != nil || len(migrations) == 0 {
+		t.Fatalf("migrations = %v, %v", migrations, err)
+	}
 	container, err := mysql.Run(ctx, "mysql:8.4",
 		mysql.WithDatabase("jimu"),
 		mysql.WithUsername("jimu"),
 		mysql.WithPassword("jimu"),
-		mysql.WithScripts(
-			"../../../../migrations/001_create_user_account.sql",
-			"../../../../migrations/002_create_outbox_records.sql",
-		),
+		mysql.WithScripts(migrations...),
 	)
 	testcontainers.CleanupContainer(t, container)
 	if err != nil {
@@ -136,6 +140,28 @@ func TestMySQL(t *testing.T) {
 		got, err := queries.Get(ctx, created[0])
 		if err != nil || got.Name != "Page 0" {
 			t.Fatalf("Get() = %+v, %v", got, err)
+		}
+	})
+
+	t.Run("name prefix matches wildcards literally", func(t *testing.T) {
+		ctx := context.Background()
+		for index, name := range []string{"100% Juice", "100 Juice", "a_b", "axb", "c!d"} {
+			user, err := domain.NewUser(name, "current-pass", fmt.Sprintf("wildcard%d@example.com", index))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = repository.Save(ctx, user); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for prefix, want := range map[string]string{"100%": "100% Juice", "a_": "a_b", "c!": "c!d"} {
+			page, err := queries.List(ctx, query.ListFilter{NamePrefix: prefix, Limit: 10})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(page.Users) != 1 || page.Users[0].Name != want {
+				t.Fatalf("List(prefix %q) = %+v, want only %q", prefix, page.Users, want)
+			}
 		}
 	})
 

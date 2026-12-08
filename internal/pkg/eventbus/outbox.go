@@ -1,23 +1,24 @@
 package eventbus
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"time"
 
-	"github.com/go-jimu/components/ddd/event"
-	"github.com/go-jimu/components/ddd/event/outbox"
+	"github.com/go-jimu/components/event"
+	"github.com/go-jimu/components/event/inmem"
+	"github.com/go-jimu/components/event/outbox"
+	"github.com/go-jimu/components/observe"
+	"github.com/go-jimu/components/retry"
 	outboxxorm "github.com/go-jimu/contrib/event/outbox/xorm"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
-	"go.opentelemetry.io/otel/propagation"
 )
 
-// OutboxConfig contains the Outbox's Relay policy. Durations use Go syntax.
+// OutboxConfig configures the Relay. Durations use Go syntax.
 type OutboxConfig struct {
 	// Owner names this instance in record leases, at most 191 bytes. Empty
 	// means the hostname, the pod name in Kubernetes.
@@ -80,16 +81,17 @@ func (c OutboxConfig) parse() (outboxPolicy, error) {
 	return p, nil
 }
 
-// NewOutbox creates the Outbox on the business database: the Domain Event
-// dispatcher of use cases, whose Relay pkg.Lifecycle runs. Bounded contexts
-// register their event types with the Registry and subscribe their must-run
-// handlers to the Outbox.
+// NewOutbox creates the Outbox on the business database: the event.Dispatcher
+// use cases dispatch to, and the Relay pkg.Lifecycle runs. Bounded contexts
+// bind must-run handlers to it with outbox.Bind, which registers their event
+// types in registry. observer traces each handler run.
 func NewOutbox(
 	config Config,
 	db *jimuxorm.DB,
 	registry *outbox.Registry,
-	bestEffort *event.InMemoryDispatcher,
+	bestEffort *inmem.Dispatcher,
 	logger *slog.Logger,
+	observer observe.Observer,
 ) (*outbox.Outbox, event.Dispatcher, error) {
 	policy, err := config.Outbox.parse()
 	if err != nil {
@@ -110,25 +112,19 @@ func NewOutbox(
 		outbox.WithPollInterval(policy.pollInterval),
 		outbox.WithWorkers(config.Outbox.Workers),
 		outbox.WithBatchSize(config.Outbox.BatchSize),
-		outbox.WithBackoff(policy.minBackoff, policy.maxBackoff),
+		outbox.WithBackoff(retry.Exponential(retry.ExponentialConfig{
+			Min: policy.minBackoff,
+			Max: policy.maxBackoff,
+		})),
 		outbox.WithRetention(policy.retention),
 		outbox.WithBestEffort(bestEffort),
-		// A must-run handler continues the trace of the request that raised
-		// the event, however long after it runs.
-		outbox.WithTrace(captureTrace, restoreTrace),
+		// A must-run handler stays on the trace of the request that raised the
+		// event, however much later it runs, under a span of its own.
+		outbox.WithPropagator(telemetry.ObservePropagator),
+		outbox.WithObserver(observer),
 	)
 	if err != nil {
 		return nil, nil, err
 	}
 	return o, o, nil
-}
-
-func captureTrace(ctx context.Context) map[string]string {
-	carrier := propagation.MapCarrier{}
-	telemetry.Propagator.Inject(ctx, carrier)
-	return carrier
-}
-
-func restoreTrace(ctx context.Context, carrier map[string]string) context.Context {
-	return telemetry.Propagator.Extract(ctx, propagation.MapCarrier(carrier))
 }

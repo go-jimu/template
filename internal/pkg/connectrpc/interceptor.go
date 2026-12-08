@@ -10,22 +10,23 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/grpchealth/v2"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/logging"
 	"github.com/samber/oops"
 )
 
 var healthProcedurePrefix = "/" + grpchealth.HealthV1ServiceName + "/"
 
 // Carrier gives every RPC the process logger in its ctx and writes its one
-// completion log, the access log of the service. The trace_id and span_id of
-// the RPC's span come from the logger's handler (telemetry.LogAttrs). "API
-// logging" in docs/ddd/design.md states its attributes and levels, what
-// handlers log, and what no log may contain.
+// completion record, the service's access log. The logger's handler adds the
+// trace_id and span_id of the RPC's span (observe/otel's LogAttrs). Its level
+// follows the outcome: success and client-caused failures at Info, transient
+// ones at Warn, server faults at Error (failureLevel); see "Access log levels"
+// in README.md for why, and "Logging" for what handlers add.
 type Carrier struct {
 	logger *slog.Logger
 }
 
-// NewCarrier creates the interceptor every RPC on the ConnectRPC server runs through.
+// NewCarrier creates the Carrier.
 func NewCarrier(logger *slog.Logger) *Carrier {
 	return &Carrier{logger: logger}
 }
@@ -41,7 +42,7 @@ func (c *Carrier) Intercept() connect.ServerInterceptor {
 			}
 			startedAt := time.Now()
 			logger := c.logger
-			ctx = sloghelper.NewContext(ctx, logger)
+			ctx = logging.NewContext(ctx, logger)
 
 			func() {
 				defer func() {
@@ -63,7 +64,7 @@ func (c *Carrier) Intercept() connect.ServerInterceptor {
 					slog.String("outcome", "failed"),
 					slog.String("connect_code", code.String()),
 					slog.Int64("elapsed_ms", time.Since(startedAt).Milliseconds()),
-					sloghelper.Error(diagnosis(err)),
+					logging.Error(diagnosis(err)),
 				)
 				return err
 			}

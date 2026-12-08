@@ -8,15 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-jimu/components/ddd/message"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/logging"
+	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/notification/application"
 	"github.com/go-jimu/template/internal/business/notification/transport/messagesubscriber"
 	"github.com/samber/oops"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
-	"google.golang.org/protobuf/types/known/wrapperspb"
 )
 
 func TestUserRegisteredSubscriberAcceptsValidPublishedContract(t *testing.T) {
@@ -34,11 +32,11 @@ func TestUserRegisteredSubscriberAcceptsValidPublishedContract(t *testing.T) {
 		application.NewApplication(),
 	)
 	var logs bytes.Buffer
-	ctx := sloghelper.NewContext(
+	ctx := logging.NewContext(
 		context.Background(),
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 	)
-	if err = subscriber.Handle(ctx, integrationMessage); err != nil {
+	if err = subscriber.Handle(ctx, integrationMessage, payload); err != nil {
 		t.Fatal(err)
 	}
 	for _, field := range []string{
@@ -61,11 +59,11 @@ func TestUserRegisteredSubscriberRejectsIncompleteContract(t *testing.T) {
 		application.NewApplication(),
 	)
 	var logs bytes.Buffer
-	ctx := sloghelper.NewContext(
+	ctx := logging.NewContext(
 		context.Background(),
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 	)
-	if err = subscriber.Handle(ctx, integrationMessage); err == nil {
+	if err = subscriber.Handle(ctx, integrationMessage, payload); err == nil {
 		t.Fatal("Handle() error = nil, want invalid payload error")
 	}
 	if !errors.Is(err, message.ErrPermanent) {
@@ -99,9 +97,8 @@ func TestUserRegisteredSubscriberMarksContractViolationsPermanent(t *testing.T) 
 
 	for _, tc := range []struct {
 		name    string
-		payload proto.Message
+		payload *userintegrationv1.UserRegisteredV1
 	}{
-		{"unexpected payload type", wrapperspb.String("user-1")},
 		{"missing occurrence time", missingOccurredAt},
 		{"invalid occurrence time", invalidOccurredAt},
 	} {
@@ -112,7 +109,7 @@ func TestUserRegisteredSubscriberMarksContractViolationsPermanent(t *testing.T) 
 			}
 			subscriber := messagesubscriber.NewUserRegisteredSubscriber(application.NewApplication())
 
-			err = subscriber.Handle(context.Background(), integrationMessage)
+			err = subscriber.Handle(context.Background(), integrationMessage, tc.payload)
 			if !errors.Is(err, message.ErrPermanent) {
 				t.Fatalf("Handle() error = %v, want it to match message.ErrPermanent", err)
 			}

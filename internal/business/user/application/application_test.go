@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/go-jimu/components/ddd/event"
+	"github.com/go-jimu/components/event"
 	"github.com/go-jimu/components/transaction"
 	"github.com/go-jimu/components/transaction/transactiontest"
 	"github.com/go-jimu/template/internal/business/user/application"
@@ -13,16 +13,20 @@ import (
 )
 
 type repositoryFake struct {
-	user      *domain.User
-	getErr    error
-	saveErr   error
-	saveCalls int
-	order     *[]string
+	// getInTransaction records whether each Get ran inside a transaction.
+	getInTransaction []bool
+	user             *domain.User
+	getErr           error
+	saveErr          error
+	saveCalls        int
+	order            *[]string
 	// inTransaction records whether each Save ran inside a transaction.
 	inTransaction []bool
 }
 
-func (r *repositoryFake) Get(context.Context, string) (*domain.User, error) {
+func (r *repositoryFake) Get(ctx context.Context, _ string) (*domain.User, error) {
+	_, err := transaction.Value(ctx, saveProbe{}, func() bool { return true })
+	r.getInTransaction = append(r.getInTransaction, err == nil)
 	return r.user, r.getErr
 }
 
@@ -75,8 +79,8 @@ func newApplication(
 	return application.NewApplication(manager, repository, dispatcher), driver
 }
 
-// Intent: the User and its events are written in one committed transaction,
-// so the Outbox records the events exactly when the User is saved.
+// Intent: the User and its events commit in one transaction, so the Outbox
+// records the events exactly when the User is saved.
 func TestCreateUserSavesAndDispatchesInOneTransaction(t *testing.T) {
 	order := make([]string, 0, 2)
 	repository := &repositoryFake{order: &order}
@@ -142,13 +146,19 @@ func TestCreateUserRollsBackWhenDispatchFails(t *testing.T) {
 	}
 }
 
-func TestChangePasswordSavesChangedUser(t *testing.T) {
+// Intent: the new password and PasswordChanged commit in one transaction, and
+// the load and the password hashing run before it, so it holds only the
+// writes.
+func TestChangePasswordSavesAndDispatchesInOneTransaction(t *testing.T) {
 	user, err := domain.NewUser("Alice", "current-pass", "alice@example.com")
 	if err != nil {
 		t.Fatal(err)
 	}
-	repository := &repositoryFake{user: user}
-	app, _ := newApplication(t, repository, &dispatcherFake{})
+	user.Events.Drain()
+	order := make([]string, 0, 2)
+	repository := &repositoryFake{user: user, order: &order}
+	dispatcher := &dispatcherFake{order: &order}
+	app, driver := newApplication(t, repository, dispatcher)
 
 	err = app.ChangePassword(context.Background(), application.ChangePassword{
 		UserID: user.ID, CurrentPassword: "current-pass", NewPassword: "next-pass-1",
@@ -156,8 +166,20 @@ func TestChangePasswordSavesChangedUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if repository.saveCalls != 1 {
-		t.Fatalf("save calls = %d, want 1", repository.saveCalls)
+	if len(order) != 2 || order[0] != "save" || order[1] != "dispatch" {
+		t.Fatalf("operation order = %v, want [save dispatch]", order)
+	}
+	if len(dispatcher.events) != 1 || dispatcher.events[0].Kind() != domain.EventKindPasswordChanged {
+		t.Fatalf("dispatched %v, want one PasswordChanged", dispatcher.events)
+	}
+	if len(driver.Transactions()) != 1 || driver.Last().State() != transactiontest.Committed {
+		t.Fatalf("transactions = %d, last = %s, want one committed", len(driver.Transactions()), driver.Last().State())
+	}
+	if !repository.inTransaction[0] || !dispatcher.inTransaction[0] {
+		t.Fatalf("save/dispatch in transaction = %v/%v, want both", repository.inTransaction, dispatcher.inTransaction)
+	}
+	if len(repository.getInTransaction) != 1 || repository.getInTransaction[0] {
+		t.Fatalf("get in transaction = %v, want one load outside it", repository.getInTransaction)
 	}
 }
 
@@ -167,7 +189,8 @@ func TestChangePasswordDoesNotSaveRejectedChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	repository := &repositoryFake{user: user}
-	app, _ := newApplication(t, repository, &dispatcherFake{})
+	dispatcher := &dispatcherFake{}
+	app, driver := newApplication(t, repository, dispatcher)
 
 	err = app.ChangePassword(context.Background(), application.ChangePassword{
 		UserID: user.ID, CurrentPassword: "wrong-pass", NewPassword: "next-pass-1",
@@ -177,5 +200,11 @@ func TestChangePasswordDoesNotSaveRejectedChange(t *testing.T) {
 	}
 	if repository.saveCalls != 0 {
 		t.Fatalf("save calls = %d, want 0", repository.saveCalls)
+	}
+	if len(dispatcher.events) != 0 {
+		t.Fatalf("dispatched %v after a rejected change", dispatcher.events)
+	}
+	if len(driver.Transactions()) != 0 {
+		t.Fatalf("transactions = %d, want none for a rejected change", len(driver.Transactions()))
 	}
 }

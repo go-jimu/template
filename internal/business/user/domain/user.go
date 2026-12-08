@@ -1,10 +1,16 @@
+// Package domain holds the User Aggregate, its Domain Events, and its write
+// Repository.
+//
+// The Outbox stores a Domain Event as JSON until the Relay runs its records,
+// so an event's json tags are a contract: add fields, and keep existing names
+// decodable.
 package domain
 
 import (
 	"strings"
 	"time"
 
-	"github.com/go-jimu/components/ddd/event"
+	"github.com/go-jimu/components/event"
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/samber/oops"
@@ -18,7 +24,9 @@ const (
 
 var validate = validator.New()
 
-// User is the Aggregate Root for identity, profile, and credential rules.
+// User is the Aggregate Root for identity, profile, and credential rules. Its
+// fields are exported for Infrastructure's explicit conversion; other layers
+// change a User through its methods.
 type User struct {
 	ID             string `validate:"required,uuid"`
 	Name           string `validate:"required,max=24"`
@@ -28,7 +36,9 @@ type User struct {
 	Events         event.Collection
 }
 
-// NewUser creates a valid User and records the UserCreated Domain Event.
+// NewUser registers a User: it trims name, trims and lowercases email, and
+// records UserCreated. It returns ErrInvalidPassword for a password outside
+// 8 to 72 bytes and ErrInvalidUser for any other invalid data.
 func NewUser(name, password, email string) (*User, error) {
 	name = strings.TrimSpace(name)
 	email = strings.ToLower(strings.TrimSpace(email))
@@ -62,7 +72,9 @@ func NewUser(name, password, email string) (*User, error) {
 	return user, nil
 }
 
-// ChangePassword verifies the current password before replacing it.
+// ChangePassword verifies the current password before replacing it, and
+// records PasswordChanged. It returns ErrPasswordMismatch or
+// ErrInvalidPassword and leaves the User unchanged on either.
 func (u *User) ChangePassword(currentPassword, newPassword string) error {
 	if err := bcrypt.CompareHashAndPassword(u.HashedPassword, []byte(currentPassword)); err != nil {
 		return ErrPasswordMismatch
@@ -76,10 +88,11 @@ func (u *User) ChangePassword(currentPassword, newPassword string) error {
 		return oops.Wrap(err)
 	}
 	u.HashedPassword = hashedPassword
+	u.Events.Add(PasswordChanged{UserID: u.ID, OccurredAt: time.Now().UTC()})
 	return nil
 }
 
-// Validate checks the Aggregate's business data.
+// Validate returns ErrInvalidUser when the User breaks an invariant.
 func (u *User) Validate() error {
 	err := validate.Struct(u)
 	if err != nil {

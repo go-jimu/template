@@ -1,3 +1,6 @@
+// Package database opens the business MySQL database: the shared xorm
+// engine, the go-jimu transaction Manager over it, and the column types of
+// its tables.
 package database
 
 import (
@@ -18,7 +21,8 @@ import (
 	"xorm.io/xorm"
 )
 
-// Option contains MySQL connection-pool settings.
+// Option configures the MySQL connection pool. MaxIdleTime and MaxLifetime
+// use Go duration syntax.
 type Option struct {
 	Host         string `json:"host" yaml:"host" toml:"host"`
 	Port         int    `json:"port,string" yaml:"port" toml:"port"`
@@ -31,7 +35,7 @@ type Option struct {
 	MaxLifetime  string `json:"max_lifetime" yaml:"max_lifetime" toml:"max_lifetime"`
 }
 
-// Validate checks the MySQL component's own configuration.
+// Validate checks the option before NewMySQLDriver opens the engine.
 func (o Option) Validate() error {
 	if o.Host == "" {
 		return errors.New("mysql host is required")
@@ -80,16 +84,16 @@ func (o Option) DSN() string {
 	cfg.DBName = o.Database
 	cfg.ParseTime = true
 	cfg.Loc = time.UTC
-	cfg.Params = map[string]string{"charset": "utf8mb4"}
+	// Charset only records the connection charset; it cannot fail.
+	_ = cfg.Apply(mysql.Charset("utf8mb4", ""))
 	return cfg.FormatDSN()
 }
 
-// NewMySQLDriver creates the shared xorm engine and pings it on start. It does
-// not close the engine on stop: shutdown drains the entry points that run
-// transactions, and when the process exits MySQL rolls back any transaction
-// still open. Closing the pool would add no guarantee to running work, only
-// the failure of closing it too early (database/sql: "It is rare to Close a
-// DB").
+// NewMySQLDriver creates the shared xorm engine and pings it on start. It
+// leaves the engine open on stop: MySQL rolls back a transaction still open
+// when the process exits, so closing the pool adds no guarantee to running
+// work, only the risk of closing it under work still draining (database/sql:
+// "It is rare to Close a DB").
 func NewMySQLDriver(
 	lifecycle fx.Lifecycle,
 	option Option,
@@ -150,15 +154,14 @@ func NewMySQLDriver(
 	return engine, nil
 }
 
-// NewDB wraps the engine for go-jimu transactions: use cases run in its
-// Manager's Within, and repositories take their session from DB.Session, so
-// they write in the use case's transaction.
+// NewDB wraps the engine for go-jimu transactions: repositories take their
+// session from DB.Session, so they write in the use case's transaction.
 func NewDB(engine *xorm.Engine) (*jimuxorm.DB, error) {
 	return jimuxorm.New(engine)
 }
 
-// NewTransactor returns the business database's transaction Manager, the
-// Transactor of use cases.
+// NewTransactor returns the transaction Manager of db, whose Within use cases
+// run their writes in.
 func NewTransactor(db *jimuxorm.DB) transaction.Transactor {
 	return db.Manager()
 }

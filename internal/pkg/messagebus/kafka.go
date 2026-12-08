@@ -1,6 +1,6 @@
-// Package messagebus provides the shared Integration Message Kafka runtime.
-// The constructor owns the client; pkg.Lifecycle starts and stops consumption
-// through ConsumeHook, so the consumer stops before the client closes.
+// Package messagebus provides the shared Kafka runtime of Integration
+// Messages. NewKafka owns the client; pkg.Lifecycle runs the consumer through
+// Consuming, so the consumer stops before the client closes.
 package messagebus
 
 import (
@@ -11,9 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-jimu/components/ddd/message"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/lifecycle"
+	"github.com/go-jimu/components/logging"
+	"github.com/go-jimu/components/message"
 	jimukafka "github.com/go-jimu/contrib/message/kafka"
+	otelobs "github.com/go-jimu/contrib/observe/otel"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -35,8 +37,8 @@ type Option struct {
 	// HandlerTimeout bounds one handling of one message, such as "5s".
 	HandlerTimeout string `json:"handler-timeout" toml:"handler-timeout" yaml:"handler-timeout"`
 	// MaxPollRecords caps the records of one batch. A batch must finish
-	// within the rebalance timeout, so MaxPollRecords × HandlerTimeout stays
-	// below it.
+	// within the 60s rebalance timeout, so MaxPollRecords × HandlerTimeout
+	// stays below it.
 	MaxPollRecords int `json:"max-poll-records" toml:"max-poll-records" yaml:"max-poll-records"`
 }
 
@@ -49,7 +51,7 @@ const (
 	rebalanceTimeout = 60 * time.Second
 )
 
-// Validate checks Kafka configuration before opening the client.
+// Validate checks the option before NewKafka opens the client.
 func (o Option) Validate() error {
 	_, err := o.handlerTimeout()
 	return err
@@ -101,38 +103,34 @@ func (o Option) handlerTimeout() (time.Duration, error) {
 	return timeout, nil
 }
 
-// KafkaOut exposes provider-neutral message ports, the payload registry, and
-// the consumer hook for pkg.Lifecycle.
+// KafkaOut provides the provider-neutral message ports, the payload registry,
+// and Consuming for pkg.Lifecycle.
 type KafkaOut struct {
 	fx.Out
 
 	Publisher       message.Publisher
 	Subscriber      message.Subscriber
 	PayloadRegistry *message.PayloadRegistry
-	ConsumeHook     ConsumeHook
+	Consuming       Consuming
 }
 
-// ConsumeHook starts and stops Kafka consumption.
-type ConsumeHook struct {
-	fx.Hook
+// Consuming is the Kafka consumer as a lifecycle.Service, also a
+// lifecycle.Exiter. Start returns once the consumer reached a broker; it
+// exits on its own on a fatal poll error. Shutdown polls no more and lets the
+// running handlers finish and commit; when its ctx ends first, the handlers
+// are canceled and their records left for redelivery.
+type Consuming struct {
+	lifecycle.Service
 }
 
-type consumerRuntime struct {
-	consumer   *jimukafka.Consumer
-	logger     *slog.Logger
-	shutdowner fx.Shutdowner
-	done       chan struct{}
-}
-
-// NewKafka creates the go-jimu Kafka publisher and consumer. It registers the
-// client ping and close; consumption starts through ConsumeHook.
+// NewKafka creates the go-jimu Kafka publisher and consumer on one client,
+// which it pings on start and closes on stop.
 //
 // The client carries trace context in the record headers (kotel): a publish
 // injects the publisher's traceparent, and the consumer's handlers continue
-// the producer's trace; see "Trace context" in docs/ddd/design.md.
+// the producer's trace.
 func NewKafka(
-	lifecycle fx.Lifecycle,
-	shutdowner fx.Shutdowner,
+	fxLifecycle fx.Lifecycle,
 	option Option,
 	logger *slog.Logger,
 	tracerProvider trace.TracerProvider,
@@ -173,12 +171,11 @@ func NewKafka(
 		return KafkaOut{}, oops.With("operation", "kafka.consumer.create").Wrap(err)
 	}
 
-	// Closing the client is not resource cleanup; it is kept for two reasons.
-	// It leaves the consumer group, so a rolling deploy reassigns this
-	// member's partitions at once instead of after the session timeout. And
-	// the publisher shares the client, so it closes here, after the Outbox
-	// closes (pkg.Lifecycle), whose handlers still publish.
-	lifecycle.Append(fx.Hook{
+	// Closing the client leaves the consumer group, so a rolling deploy
+	// reassigns this member's partitions at once instead of after the session
+	// timeout. It closes in this stop hook, after pkg.Lifecycle has shut the
+	// Relay down, because must-run handlers publish through it.
+	fxLifecycle.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
 			if err := client.Ping(ctx); err != nil {
 				return oops.With("operation", "kafka.brokers.ping").Wrap(err)
@@ -191,16 +188,18 @@ func NewKafka(
 		},
 	})
 
-	runtime := &consumerRuntime{
-		consumer:   consumer,
-		logger:     kafkaLogger,
-		shutdowner: shutdowner,
-	}
+	// Run's ctx carries values only, the handlers' logger: Shutdown stops the
+	// consumer.
+	consuming := lifecycle.Adapt("messagebus.kafka", consumer,
+		lifecycle.WithRunContext(func() context.Context {
+			return logging.NewContext(context.Background(), kafkaLogger)
+		}),
+	)
 	return KafkaOut{
 		Publisher:       jimukafka.NewPublisher(client),
 		Subscriber:      loggingSubscriber{subscriber: consumer, logger: kafkaLogger},
 		PayloadRegistry: registry,
-		ConsumeHook:     ConsumeHook{fx.Hook{OnStart: runtime.start, OnStop: runtime.stop}},
+		Consuming:       Consuming{consuming},
 	}, nil
 }
 
@@ -219,7 +218,7 @@ func tracingHooks(tracerProvider trace.TracerProvider, option Option) []kgo.Hook
 // continueRecordTrace makes a record's handlers continue the trace kotel
 // extracted from its headers onto record.Context.
 func continueRecordTrace(ctx context.Context, record *kgo.Record) context.Context {
-	return telemetry.ContinueTrace(ctx, record.Context)
+	return otelobs.ContinueTrace(ctx, record.Context)
 }
 
 func failurePolicy(name string) jimukafka.FailurePolicy {
@@ -230,9 +229,8 @@ func failurePolicy(name string) jimukafka.FailurePolicy {
 }
 
 // loggingSubscriber wraps every subscribed handler in message.Logging, so the
-// runtime, not each handler, records each handled message at Debug. The
-// consumer logs a failure at the level its failure policy implies: Warn for
-// a retry, Error for a dropped message.
+// runtime records each handled message at Debug. A failure is logged by the
+// consumer, at Warn for a retry and Error for a dropped message.
 type loggingSubscriber struct {
 	subscriber message.Subscriber
 	logger     *slog.Logger
@@ -240,40 +238,4 @@ type loggingSubscriber struct {
 
 func (s loggingSubscriber) Subscribe(handler message.Handler) error {
 	return s.subscriber.Subscribe(message.Chain(handler, message.Logging(s.logger)))
-}
-
-func (r *consumerRuntime) start(context.Context) error {
-	// stop ends Run through Shutdown, so its ctx is never canceled.
-	runCtx := sloghelper.NewContext(context.Background(), r.logger)
-	r.done = make(chan struct{})
-	go func() {
-		defer close(r.done)
-		// The consumer logs its start, its stop, and the error that stopped it.
-		if err := r.consumer.Run(runCtx); err == nil {
-			return
-		}
-		r.logger.ErrorContext(runCtx, "shutting down: kafka consumer cannot continue")
-		if shutdownErr := r.shutdowner.Shutdown(fx.ExitCode(1)); shutdownErr != nil {
-			r.logger.Error("failed to request process shutdown", sloghelper.Error(oops.Wrap(shutdownErr)))
-		}
-	}()
-	return nil
-}
-
-// stop shuts the consumer down gracefully: it polls no more and lets the
-// running handlers finish and commit. When ctx, Fx's stop budget, ends first,
-// the handlers are canceled and their records left for redelivery.
-func (r *consumerRuntime) stop(ctx context.Context) error {
-	if r.done == nil {
-		return nil
-	}
-	if err := r.consumer.Shutdown(ctx); err != nil {
-		return oops.With("operation", "kafka.consumer.shutdown").Wrap(err)
-	}
-	select {
-	case <-r.done:
-		return nil
-	case <-ctx.Done():
-		return oops.With("operation", "kafka.consumer.shutdown").Wrap(ctx.Err())
-	}
 }

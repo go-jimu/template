@@ -10,17 +10,16 @@ import (
 	"github.com/samber/oops"
 )
 
-// ProfileHandler implements the public ProfileService contract for web and
-// app clients. It reads through the same query side as the private
-// UserService and maps the result to the public view, which leaves out the
-// email.
+// ProfileHandler serves the public ProfileService contract to web and app
+// clients. It reads through the same query.Users as UserService and maps the
+// result to the public view, which leaves out the email.
 type ProfileHandler struct {
 	users *query.Users
 }
 
 var _ userpublicv1connect.ProfileServiceHandler = (*ProfileHandler)(nil)
 
-// NewProfileHandler creates the public User ConnectRPC Transport adapter.
+// NewProfileHandler creates the ProfileService handler.
 func NewProfileHandler(users *query.Users) userpublicv1connect.ProfileServiceHandler {
 	return &ProfileHandler{users: users}
 }

@@ -1,8 +1,10 @@
-// Package pkg assembles shared runtime infrastructure.
+// Package pkg composes the process's shared runtime: Module provides the
+// shared resources and runtimes that bounded contexts depend on, and Lifecycle
+// runs the runtimes.
 package pkg
 
 import (
-	"github.com/go-jimu/components/ddd/event/outbox"
+	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/template/internal/pkg/connectrpc"
 	"github.com/go-jimu/template/internal/pkg/database"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
@@ -11,11 +13,12 @@ import (
 	"go.uber.org/fx"
 )
 
-// Module provides the shared runtime adapters used by bounded contexts.
-// Lifecycle starts and stops the ones that carry traffic.
+// Module provides the shared resources and runtimes. Lifecycle runs the
+// runtimes.
 var Module = fx.Module(
 	"internal.pkg",
 	fx.Provide(telemetry.NewTracerProvider),
+	fx.Provide(telemetry.NewObserver),
 	fx.Provide(connectrpc.NewServer),
 	fx.Provide(database.NewMySQLDriver),
 	fx.Provide(database.NewDB),

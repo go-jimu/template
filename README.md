@@ -1,324 +1,167 @@
 # Go-Jimu DDD Template
 
-An executable reference for building a small Domain-Driven Design service with
-Go, [go-jimu components](https://github.com/go-jimu/components), Uber Fx,
+An executable reference for a small Domain-Driven Design service in Go, built
+on [go-jimu components](https://github.com/go-jimu/components), Uber Fx,
 ConnectRPC, xorm, MySQL, and Kafka.
 
-The example is intentionally explicit. It shows where business rules,
-orchestration, inbound mapping, persistence, messages, errors, and lifecycle
-belong so a new bounded context can copy a coherent shape instead of copying
-framework glue.
-
-## Read the project quickly
-
-The architecture sources have one responsibility each:
-
-1. [docs/ddd/model.md](docs/ddd/model.md) — business terms, authority,
-   invariants, scenarios, and context relationships.
-2. [docs/ddd/design.md](docs/ddd/design.md) — Aggregate, Repository, CQRS,
-   event/message, error, and runtime decisions.
-3. [docs/architecture.md](docs/architecture.md) — repository conventions and
-   a table routing each kind of change to its owner.
-
-For the current state, the model owns business meaning and the design owns
-tactical choices. Code and tests show how those decisions are implemented.
-
-## What the example demonstrates
-
-- A User Aggregate with validated registration and credential behavior.
-- A write Repository shaped as `Get`/`Save` with optimistic locking.
-- CQRS-style reads through a query object and QueryRepository, apart from the
-  write-side Application.
-- A dedicated ConnectRPC Transport layer that only performs inbound mapping.
-- Domain Events for same-context facts and Integration Messages for
-  cross-context published language.
-- A transactional outbox: registration commits the User with the pending
-  publication of `UserRegisteredV1`, which is then published at least once.
-- A go-jimu Kafka runtime for Integration Message publication and consumption.
-- Uber Fx module composition with an explicit shutdown order: server,
-  consumer, Outbox and Domain Event drain, then shared clients.
-- Keyset pagination over UUIDv7 IDs with an opaque page token.
-- `oops` error propagation and one outer error log through
-  `sloghelper.Error`.
-- Automated import-boundary checks plus behavior tests at each layer.
-
-## Project layout
-
-~~~text
-cmd/server/                       server entry point and module selection
-cmd/client/                       example client
-configs/server/defaults.yml       runtime configuration
-docs/architecture.md              architecture navigation and change routing
-docs/ddd/model.md                 business semantic authority
-docs/ddd/design.md                tactical design authority
-internal/business/
-  user/
-    domain/                       Aggregate, errors, Domain Events, Repository port
-    application/
-      application.go              write-side Application; use cases are its methods
-      assembler.go                Aggregate-to-DTO assembly
-      query/                      read side: query.Users, read DTOs, QueryRepository port
-      eventhandler/               Domain Event reaction/publication boundary
-    transport/connectrpc/         inbound generated-protocol adapter
-    infrastructure/               xorm write/read adapters and conversion
-    user.go                       bounded-context Fx module
-  notification/
-    application/                  local welcome-notification use case
-    transport/messagesubscriber/  inbound Integration Message adapter
-    notification.go               bounded-context Fx module
-internal/pkg/
-  connectrpc/                     shared HTTP/2 runtime and interceptor
-  database/                       shared xorm engine
-  eventbus/                       Outbox and in-process Domain Event dispatchers
-  messagebus/                     go-jimu Kafka runtime
-  telemetry/                      OpenTelemetry tracing and trace IDs in logs
-  lifecycle.go                    start and shutdown order of the runtimes
-migrations/                       ordered MySQL migrations
-proto/                            source API and published message contracts
-gen/                              generated code; never edit manually
-~~~
-
-Dependencies point inward:
-
-~~~text
-Transport -> Application -> Domain
-Infrastructure ---------> Domain/Application ports
-Runtime ----------------> modules and technical adapters
-~~~
-
-## Where to make a change
-
-| Goal | Primary location |
-| --- | --- |
-| Change a User invariant | `internal/business/user/domain` |
-| Add a write use case | an `Application` method plus Domain behavior |
-| Add a product read | a query object in `application/query` and the QueryRepository adapter |
-| Change the Connect API | `proto/user/private/v1` (or `public/v1` for web and app clients), regenerate, then Transport mapping |
-| Publish a new cross-context fact | integration Proto plus User publication boundary |
-| Consume an Integration Message | receiving `transport/messagesubscriber` |
-| Change xorm or SQL mapping | `infrastructure` and a new `migrations/NNN_*.sql` |
-| Change Kafka, HTTP, DB, config, or lifecycle mechanics | `internal/pkg` |
-| Register a context component | the owning `<context>.go` Fx module |
-
-Read [docs/architecture.md](docs/architecture.md) before a cross-layer change.
-Do not infer a business rule from a directory or database column.
-
-## Request and message flows
-
-A query never loads the write Aggregate:
-
-~~~text
-Connect request -> Transport -> query.Users -> QueryRepository -> read DTO
-~~~
-
-A write use case changes one Aggregate:
-
-~~~text
-Connect request
-  -> Transport
-  -> Application.CreateUser / ChangePassword
-  -> Transactor.Within
-       -> Repository.Get (when required)
-       -> Aggregate behavior
-       -> Repository.Save
-       -> drain Domain Events
-       -> Outbox (DispatchAll): one record per must-run handler
-  -> commit; the Relay runs the records
-~~~
-
-Cross-context publication uses a separate contract:
-
-~~~text
-UserCreated (User Domain Event)
-  -> outbox record, run by the Relay
-  -> UserCreatedHandler (Application)
-  -> UserRegisteredV1 (Integration Message)
-  -> go-jimu Kafka runtime
-  -> Notification UserRegisteredSubscriber (Transport)
-  -> Application.SendWelcomeNotification
-~~~
-
-`UserCreated` and `UserRegisteredV1` are intentionally different. The Kafka
-`failure-policy` is `retry` (in place, after a backoff, dropped after 3
-attempts) or `drop`. A payload that breaks the published contract fails the
-subscriber with `message.ErrPermanent` and is dropped at once. Delivery is at least once, under a message ID stable
-across retries; the example does not implement idempotency storage, a
-dead-letter store, or durable notification state.
+The code is the reference: each package's doc (`go doc ./...`) states its
+role and contract, and the tests show the behavior. This README holds what
+the code cannot: how to run it, how to change it, and the business and design
+decisions behind it. When code contradicts the "Domain model" or "Design
+decisions", surface it to the user.
 
 ## Getting started
 
-Requirements:
-
-- Go 1.26+
-- MySQL 8+
-- Kafka
-- Make
-- Buf and the pinned Proto plugins when regenerating contracts
-
-Create the schema:
+Requirements: Go 1.26+, MySQL 8+, Kafka, Make; Docker for `make
+integration`.
 
 ~~~bash
-cat migrations/*.sql | mysql -u root -p jimu
+cat migrations/*.sql | mysql -u root -p jimu   # create the schema
+make server                                   # run from the repository root
+make client                                   # call the example client
 ~~~
 
-Ensure Kafka is reachable at `localhost:9092` and create the
-`user.integration.v1.UserRegisteredV1` topic, or override the broker through
-`KAFKA_BROKER`.
+Kafka needs one topic per published message, named after its kind, such as
+`user.integration.v1.UserRegisteredV1`.
 
-Start the server and invoke the example client:
+## Making a change
 
-~~~bash
-make server
-make client
-~~~
+1. Name the actor or trigger, the use case, the invariant's owner, and the
+   observable outcome.
+2. Update "Domain model" when accepted business meaning changes, and "Design
+   decisions" when a design choice changes, in the same change.
+3. Place the code by "Conventions", and register it in the owning bounded
+   context's Fx module.
+4. Add the test at the lowest boundary that catches the intended regression.
+5. Done when `make verify` passes, and `make integration` too when SQL, a
+   migration, or a repository changed.
 
-The server listens on `:8080` and serves every contract over Connect, gRPC,
-and gRPC-Web. `public/v1` and `private/v1` differ in contract, not port: the
-gateway's routes decide which leave the deployment (see "Inbound protocol
-boundary" in [design.md](docs/ddd/design.md)).
+## Scope
 
-Health checks use gRPC's standard `grpc.health.v1.Health`: the empty service
-name reports readiness, which turns `NOT_SERVING` once shutdown begins, and
-`liveness` reports that the process is alive.
-[deployments/kubernetes/deployment.yaml](deployments/kubernetes/deployment.yaml)
-wires both into Kubernetes gRPC probes.
+The stack is ConnectRPC, xorm, Uber Fx, MySQL, Kafka, and the go-jimu
+components; a library serving the same role (Gin, GORM, a second DI container)
+stays out. The example implements exactly the "Domain model": email
+uniqueness, account activation, a deletion lifecycle (`deleted_at` is
+technical), a Notification Aggregate, a real notification provider, task
+processors, a dead-letter store, and idempotency storage arrive when the user
+asks, each starting from an explicit failure-tolerance decision.
 
-## API
+## Conventions
 
-| RPC | Side | Purpose |
-| --- | --- | --- |
-| Create | Command | Create one User and publish registration |
-| Get | Query | Return one User read model |
-| ChangePassword | Command | Apply credential behavior and optimistic locking |
-| List | Query | Return one keyset page of User read models, newest first; pass `next_page_token` back as `page_token` |
+`internal/architecture_test.go` enforces the dependency rules; these are the
+rest.
 
-These are `user.private.v1.UserService`, the contract for this deployment.
-Web and app clients use the public contract, `user.public.v1.ProfileService`:
+- **Domain**: the Aggregate changes state only through behavior methods; its
+  fields are exported for Infrastructure's conversion alone. A Domain Event
+  carries `json` tags, since the Outbox stores it.
+- **Application**: one `Application` per context, one method per write use
+  case, with its Command in the same file. A use case runs the Aggregate's
+  behavior first, then saves and dispatches its events in one `Within`. Reads
+  are query objects in `application/query` that never load the Aggregate. A
+  handler in `application/eventhandler` reacts to a Domain Event with a
+  business decision.
+- **Transport**: inbound adapters only. A handler or Message Subscriber
+  delegates once and maps errors; it logs nothing it returns.
+- **Infrastructure**: Repositories write in the use case's transaction
+  (`jimuxorm.DB.Session(ctx)`); Data Objects convert explicitly in
+  `convert.go`. Each published Integration Message is a translation and one
+  `publish.Bind` line in `publication.Bind`; nothing else publishes.
+- **Runtime**: a shared resource opens and closes in its constructor's Fx
+  hooks; a component that runs work joins the Group in
+  `internal/pkg/lifecycle.go`. Each component validates its own Option.
+- **Errors**: wrap a dependency's error once where it enters our code, with
+  `oops.With(...).Wrap(err)`; the outermost boundary prints it once, with
+  `logging.Error(err)`.
+- **Code**: exported identifiers have comments; adapters carry compile-time
+  interface assertions. A migration opens with its intent, compatibility, and
+  reversal; applied migrations are immutable.
 
-| RPC | Side | Purpose |
-| --- | --- | --- |
-| GetProfile | Query | Return one User's public profile: id and name, no email |
+### Logging
 
-The public contract stays backward compatible, and `GetProfile` has no side
-effects, so a browser can call it with a plain GET:
+The ConnectRPC interceptor writes one access log per RPC, so a handler logs
+only a fact its outcome does not show, with the request's ctx: Debug for a
+diagnostic, Info for a business decision worth keeping. A log attribute, and
+the `oops.With` context the access log prints, hold IDs and outcomes: log the
+`user_id`, never a payload, header, credential, DSN, email, or name.
 
-~~~bash
-curl -G http://localhost:8080/user.public.v1.ProfileService/GetProfile \
-  --data-urlencode 'encoding=json' \
-  --data-urlencode 'message={"id":"<user id>"}'
-~~~
+## Domain model
 
-## Configuration
+The accepted business model, and only that.
 
-`configs/server/defaults.yml` is loaded explicitly; run the server from the
-repository root. Environment placeholders keep
-deployment-specific values out of code:
+| Term | Meaning |
+| --- | --- |
+| User | A person identity with profile and credential data owned by the User context. |
+| Registration | Creation of a valid User with a new stable identity. |
+| Credential | The secret that proves control of a User identity. |
+| User Created | The User context's internal fact recorded at registration. |
+| User Registered | The stable fact published to other contexts after a User was created. |
+| Password Changed | The fact that a User replaced their credential, published to other contexts, such as for a security notice. It never carries the credential. |
+| Daily Registrations | The number of Users registered on each UTC day. |
+| Welcome Notification | The Notification context's reaction to a registered User. |
 
-~~~yaml
-mysql:
-  host: ${MYSQL_HOST:localhost}
-kafka:
-  brokers:
-    - ${KAFKA_BROKER:localhost:9092}
-  failure-policy: ${KAFKA_FAILURE_POLICY:retry}  # or drop
-  handler-timeout: ${KAFKA_HANDLER_TIMEOUT:5s}
-  max-poll-records: 10                           # × handler-timeout < 60s
-eventbus:
-  outbox:
-    owner: ${OUTBOX_OWNER:}                      # empty: the hostname (pod name)
-connect:
-  addr: ${CONNECT_ADDR::8080}
-  shutdown-delay: ${CONNECT_SHUTDOWN_DELAY:5s} # keep serving after readiness turns NOT_SERVING
-~~~
+The User context is the source of truth for User identity, display name,
+email, and credentials; `internal/business/user/domain` holds their rules. It
+defines no email or display-name uniqueness, account activation, or deletion
+lifecycle: those policies come from the user, never from common account
+systems or database columns.
 
-On SIGTERM the process shuts down gracefully within 30s: readiness turns
-`NOT_SERVING` and the server keeps serving for `shutdown-delay`, then requests
-drain and the Kafka consumer lets its running handlers finish and commit;
-then the Outbox's Relay finishes its running records and best-effort Domain
-Events drain, follow-ups included, before the Kafka client closes. A record
-left unfinished is run by the next instance.
-Database connections are not closed. Give the orchestrator a longer kill
-grace period, such as Kubernetes `terminationGracePeriodSeconds: 40`.
-`docs/ddd/design.md` explains the order and the budget.
+A User change commits together with the commitment to act on its facts, to
+count and to publish them, or none of these. Each then retries until it
+succeeds; one that can never succeed stops and waits for a restart or an
+operator. No counting, publication, or notification failure rolls the User
+change back.
 
-Tracing uses the standard OpenTelemetry environment: `OTEL_SERVICE_NAME`
-names the service, and setting `OTEL_EXPORTER_OTLP_ENDPOINT` exports spans
-over OTLP/HTTP. Without it, logs still carry `trace_id` and `span_id`, which
-correlate one request across RPCs, Domain Events, Kafka, and services ("Trace
-context" in `docs/ddd/design.md`).
+The User context is upstream: it publishes `UserRegisteredV1` and
+`PasswordChangedV1`. Notification is downstream and consumes
+`UserRegisteredV1` as a historical snapshot, translated into its own
+`Recipient` and `Reference`; nothing consumes `PasswordChangedV1` yet.
+Notification owns no lifecycle or invariant, so it has no Aggregate, delivery
+state, or retries, and a real sender deduplicates by `Reference`.
 
-Each runtime component validates its own Option/Config in its constructor.
-`main` only loads and supplies aggregate configuration. Never log a password,
-token, full DSN, request payload, or personal data; "API logging" in
-`docs/ddd/design.md` states what each RPC logs and what a handler may add.
+## Design decisions
 
-## Error handling
+### Contracts and exposure
 
-- An external dependency error is wrapped once where it enters our code, with
-  `oops.With(...).Wrap(err)` carrying that layer's fields and the origin stack.
-- Outer layers return it as is unless they own a new field.
-- Domain errors retain `errors.Is` identity.
-- Only the outer execution boundary prints the error, always through
-  `sloghelper.Error(err)`.
+The private contract (`proto/<context>/private`) serves the deployment and
+changes with it; the public one (`proto/<context>/public`) serves web and app
+clients and only grows backward compatibly, a breaking change becoming `v2`
+beside `v1`. One listener serves both: the gateway authenticates external
+callers and routes only `*.public.v*` services in, and it starts or replaces
+their trace context. Caller identity between services and per-procedure
+access belong to the platform, such as a service mesh's authorization policy;
+a service authorizes access to its own resources in the Application.
 
-Completion records come from the runtime: the ConnectRPC interceptor logs each
-request (Info, or for a failure Info/Warn/Error by whether the client, a
-transient failure, or a server fault caused it) and the message runtime logs each handled message at Debug through
-`message.Logging`. Message Subscribers return failures to the go-jimu Kafka
-consumer, which logs a retry at Warn and a dropped message at Error. Domain
-Event Handlers log terminal failures because their handler contract has no
-error return. Attribute names and levels follow the conventions in
-`go doc github.com/go-jimu/components/sloghelper`.
+### Integration Messages
 
-## Protocol generation
+Every Integration Message leaves through the Outbox, under the event's
+Delivery key as the message ID, so it is published at least once and the
+consumer deduplicates by ID. A message that must follow another handler's
+success announces that handler's result: the handler dispatches a new Domain
+Event in the transaction that calls `outbox.MarkDone`, and the publication
+listens to that event.
 
-Install pinned tools and regenerate contracts:
+### Failures
 
-~~~bash
-make tools
-make generate
-~~~
+A commit whose reply is lost is `unknown` to the client: the User may exist,
+and `Create` has no idempotency key, so the client checks before it retries.
+A record whose handler fails permanently stops; failed records retry when an
+instance starts, and an operator skips one event with `Store.Skip`, with
+`Store.Counts` reporting each handler's backlog.
 
-API contracts live under `proto/<context>/private/v1` for this deployment and
-`proto/<context>/public/v1` for web and app clients. Published Integration
-Message contracts live under `proto/<context>/integration/v1`. Generated code
-belongs under `gen/` and is never edited manually.
+### Access log levels
 
-## Adding a feature
+A successful RPC logs at Info, above the go-jimu components' Debug, because
+the access log is the traffic record production keeps. A client-caused
+failure is Info too, so Error means a server fault, never a client mistake.
 
-1. Name the actor/trigger, use case, invariant owner, and observable outcome.
-2. Update `model.md` only when accepted business meaning changes.
-3. Update `design.md` only when Aggregate, transaction, Repository, CQRS,
-   collaboration, or runtime ownership changes.
-4. Put one-Aggregate rules on the Aggregate or a Value Object.
-5. Put write orchestration in an `Application` method.
-6. Put product reads in a query object in `application/query`, backed by its
-   QueryRepository.
-7. Map protocol input/output in Transport; never import generated API code into
-   Domain.
-8. Use a Domain Event for a same-context fact and an Integration Message for
-   stable cross-context published language.
-9. Keep database, broker, SDK, config, and lifecycle mechanics in
-   Infrastructure or `internal/pkg`.
-10. Register constructors and handlers in the owning context's Fx module.
-11. Add the lowest-boundary test that catches the intended regression.
-12. Run `make verify`.
+### Shutdown
 
-## Verification
-
-~~~bash
-make verify
-~~~
-
-The target runs Buf lint/generation, all Go tests with the race detector and
-coverage, and `go vet`. The architecture test parses business-package imports
-and rejects outward or cross-context dependencies.
-
-Repository SQL tests use a test-only SQL driver for optimistic-lock shape.
-`make integration` applies `migrations/` to MySQL in Docker through
-testcontainers and covers the repositories, keyset paging, the list query
-plan, and registration through the Outbox; CI runs it on every pull request. Kafka suites remain
-environment-specific.
+The server keeps serving for `connect.shutdown-delay` after readiness turns
+`NOT_SERVING`, so load balancers stop routing first. The shutdown steps share
+one deadline, `fx.StopTimeout` (30s), and their timeouts add up: the
+orchestrator's kill grace period exceeds it, such as Kubernetes
+`terminationGracePeriodSeconds: 40`, and a longer delay or handler timeout
+raises both.
 
 ## License
 

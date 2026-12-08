@@ -6,19 +6,46 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 )
 
-func TestArchitectureAuthorityDocumentsExist(t *testing.T) {
-	for _, path := range []string{
-		"../docs/architecture.md",
-		"../docs/ddd/model.md",
-		"../docs/ddd/design.md",
-	} {
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("required architecture authority %s: %v", path, err)
+// Intent: a comment pointer into the README, a quoted heading followed by
+// "in README.md", names a heading the README has, so README edits cannot
+// leave it dangling.
+func TestCommentPointersNameReadmeSections(t *testing.T) {
+	readme, err := os.ReadFile("../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	headings := map[string]bool{}
+	for _, line := range strings.Split(string(readme), "\n") {
+		if title, ok := strings.CutPrefix(strings.TrimLeft(line, "#"), " "); ok && strings.HasPrefix(line, "#") {
+			headings[title] = true
+		}
+	}
+	commentBreak := regexp.MustCompile(`\n\s*//\s*`)
+	pointer := regexp.MustCompile(`"([^"]+)"\s+in\s+README\.md`)
+	for _, root := range []string{".", "../cmd"} {
+		err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil || entry.IsDir() || !strings.HasSuffix(path, ".go") || path == "architecture_test.go" {
+				return walkErr
+			}
+			source, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			for _, match := range pointer.FindAllStringSubmatch(commentBreak.ReplaceAllString(string(source), " "), -1) {
+				if !headings[match[1]] {
+					t.Errorf("%s points to %q in README.md, which has no such heading", path, match[1])
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
 }
@@ -82,6 +109,30 @@ func TestEntrypointsImportModulesNotBusinessInternals(t *testing.T) {
 					path,
 					imported,
 				)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Intent: the shared runtime serves every bounded context and knows none, so
+// a context's packages and generated contracts stay out of internal/pkg.
+func TestSharedRuntimeImportsNoBusinessOrContracts(t *testing.T) {
+	module := readModulePath(t)
+	err := filepath.WalkDir("pkg", func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() || !strings.HasSuffix(path, ".go") ||
+			strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		for _, imported := range importsOf(t, path) {
+			if hasAnyPrefix(imported, module+"/internal/business/", module+"/gen/") {
+				t.Errorf("%s imports %q; internal/pkg may not depend on a bounded context or its contracts", path, imported)
 			}
 		}
 		return nil
@@ -186,6 +237,13 @@ func forbiddenBusinessImport(module, contextName, layer, imported string) string
 		if strings.HasPrefix(imported, module+"/internal/pkg/") {
 			return "Application may not import shared runtime adapters"
 		}
+		if strings.HasPrefix(imported, module+"/gen/") {
+			return "Application may not import generated contracts; Transport and Infrastructure translate them"
+		}
+		if imported == "github.com/go-jimu/components/message" ||
+			hasAnyPrefix(imported, "github.com/go-jimu/components/message/", "github.com/go-jimu/components/event/outbox/publish") {
+			return "Application may not publish Integration Messages; infrastructure/publication translates and binds them"
+		}
 		if hasAnyPrefix(imported,
 			"connectrpc.com/",
 			"github.com/go-jimu/contrib/",
@@ -244,7 +302,13 @@ func TestForbiddenBusinessImportRules(t *testing.T) {
 		forbidden       bool
 	}{
 		{"application", module + "/gen/user/private/v1", true},
-		{"application", module + "/gen/user/integration/v1", false},
+		{"application", module + "/gen/user/integration/v1", true},
+		{"infrastructure", module + "/gen/user/integration/v1", false},
+		{"application", "github.com/go-jimu/components/message", true},
+		{"application", "github.com/go-jimu/components/event/outbox", false},
+		{"application", "github.com/go-jimu/components/event/outbox/publish", true},
+		{"application", "github.com/go-jimu/components/event", false},
+		{"application", "github.com/go-jimu/components/messaging", false},
 		{"infrastructure", module + "/gen/user/private/v1/userv1connect", true},
 		{"infrastructure", module + "/internal/business/user/transport/connectrpc", true},
 		{"infrastructure", module + "/internal/business/user/application/query", false},

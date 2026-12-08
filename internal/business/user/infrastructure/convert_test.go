@@ -50,9 +50,25 @@ func TestConvertCopiesPasswordHash(t *testing.T) {
 	}
 }
 
-func TestUserFromDORejectsInvalidPersistedVersion(t *testing.T) {
-	_, err := userFromDO(&userDO{Version: 0})
-	if !errors.Is(err, domain.ErrInvalidUser) {
-		t.Fatalf("userFromDO() error = %v, want %v", err, domain.ErrInvalidUser)
+// Intent: a stored row that does not restore a valid User is a server fault:
+// it never matches domain.ErrInvalidUser, which the transport sends to the
+// client as its own invalid argument.
+func TestUserFromDORejectsCorruptRowsAsServerFaults(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		data *userDO
+	}{
+		{"invalid version", &userDO{ID: uuid.NewString(), Name: "Alice", Email: "alice@example.com", Password: []byte("hash"), Version: 0}},
+		{"invalid email", &userDO{ID: uuid.NewString(), Name: "Alice", Email: "not-an-email", Password: []byte("hash"), Version: 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := userFromDO(tc.data)
+			if !errors.Is(err, errCorruptUser) {
+				t.Fatalf("userFromDO() error = %v, want %v", err, errCorruptUser)
+			}
+			if errors.Is(err, domain.ErrInvalidUser) {
+				t.Fatalf("userFromDO() error = %v matches %v, the caller's fault", err, domain.ErrInvalidUser)
+			}
+		})
 	}
 }

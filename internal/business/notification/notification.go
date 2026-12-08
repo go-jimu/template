@@ -1,14 +1,13 @@
-// Package notification demonstrates an Integration Message consuming bounded context.
+// Package notification assembles the Notification bounded context, which
+// consumes the User context's UserRegisteredV1 Integration Message.
 package notification
 
 import (
-	"github.com/go-jimu/components/ddd/message"
-	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
+	"github.com/go-jimu/components/message"
 	"github.com/go-jimu/template/internal/business/notification/application"
 	"github.com/go-jimu/template/internal/business/notification/transport/messagesubscriber"
 	"github.com/samber/oops"
 	"go.uber.org/fx"
-	"google.golang.org/protobuf/proto"
 )
 
 // Module wires the Notification bounded context.
@@ -23,15 +22,9 @@ var Module = fx.Module(
 		registry message.Subscriber,
 		subscriber *messagesubscriber.UserRegisteredSubscriber,
 	) error {
-		if err := payloads.Register(
-			message.KindOf(&userintegrationv1.UserRegisteredV1{}),
-			func() proto.Message { return &userintegrationv1.UserRegisteredV1{} },
-		); err != nil {
-			return oops.With("operation", "message.payload.register").
-				Wrap(err)
-		}
-		if err := registry.Subscribe(subscriber); err != nil {
-			return oops.With("operation", "message.subscriber.register").
+		// Bind registers the payload type and subscribes the typed handler.
+		if err := message.Bind(payloads, registry, subscriber.Handle); err != nil {
+			return oops.With("operation", "message.subscriber.bind").
 				Wrap(err)
 		}
 		return nil

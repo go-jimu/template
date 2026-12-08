@@ -1,3 +1,5 @@
+// Command client calls a local server once through each contract: it creates
+// a User through the private contract and reads its public profile.
 package main
 
 import (
@@ -9,7 +11,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/logging"
 	userv1 "github.com/go-jimu/template/gen/user/private/v1"
 	"github.com/go-jimu/template/gen/user/private/v1/userv1connect"
 	userpublicv1 "github.com/go-jimu/template/gen/user/public/v1"
@@ -32,7 +34,7 @@ func main() {
 		},
 	)
 	if err != nil {
-		slog.Error("create user failed", sloghelper.Error(oops.Wrap(err)))
+		slog.Error("create user failed", logging.Error(oops.Wrap(err)))
 		os.Exit(1)
 	}
 	userID := response.GetUser().GetId()
@@ -50,7 +52,7 @@ func main() {
 		&userpublicv1.GetProfileRequest{Id: userID},
 	)
 	if err != nil {
-		slog.Error("get profile failed", sloghelper.Error(oops.Wrap(err)))
+		slog.Error("get profile failed", logging.Error(oops.Wrap(err)))
 		os.Exit(1)
 	}
 	fmt.Printf("public profile: %s\n", profile.GetProfile().GetName())

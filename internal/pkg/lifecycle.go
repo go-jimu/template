@@ -2,59 +2,75 @@ package pkg
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
-	"github.com/go-jimu/components/ddd/event/outbox"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/event/inmem"
+	"github.com/go-jimu/components/event/outbox"
+	"github.com/go-jimu/components/lifecycle"
+	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/template/internal/pkg/connectrpc"
 	"github.com/go-jimu/template/internal/pkg/messagebus"
+	"github.com/samber/oops"
 	"go.uber.org/fx"
 )
 
-// Lifecycle orders the process's entry points and the Outbox's Relay.
-// Shutdown drains them so that every running execution reaches its end:
-// committed or rolled back, acknowledged or left for redelivery. List it
-// after every bounded-context module, so the handlers they subscribe are
-// already registered. Fx starts hooks in order and stops them in reverse:
+// Lifecycle runs the process's runtimes, the components that run work, in one
+// lifecycle.Group that one Fx hook starts and shuts down. List it after every
+// bounded-context module, so their handlers are bound before the runtimes
+// start.
 //
-//  1. The Relay starts first, so the records of the first requests are
-//     handed to it at commit.
-//  2. Entry points stop taking work and finish what is running: the ConnectRPC
-//     server reports not ready, keeps serving for the shutdown delay, then
-//     drains its requests; the Kafka consumer stops fetching and lets its
-//     running handlers finish and commit. A task worker or scheduler added
-//     later belongs to this layer.
-//  3. The Outbox closes: it rejects further dispatches, lets the Relay finish
-//     its running records, and closes the best-effort dispatcher, which
-//     handles the follow-ups of the events already committed. A record the
-//     Relay does not finish stays in the database for the next instance; only
-//     the best-effort dispatcher loses work when it runs out of time.
-//  4. The process exits. The Kafka client closes after the Outbox (its
-//     constructor's hook), because must-run handlers publish through it;
-//     connection pools such as MySQL are not closed.
+// The Group starts the runtimes in this order, and shuts the started ones down
+// in reverse when one fails to start:
+//
+//  1. The best-effort dispatcher, so the Outbox can hand it the events of the
+//     first commit.
+//  2. The Relay, so the records of the first requests are handed to it at
+//     commit.
+//  3. The entry points: the Kafka consumer, once it reached a broker, then the
+//     ConnectRPC server. A task worker or scheduler added later belongs here.
+//
+// Shutdown runs them in reverse and lets each finish its running work: a
+// record or message left unfinished stays for the next instance or
+// redelivery, and only the best-effort dispatcher loses work when time runs
+// out. A runtime that stops serving on its own shuts the process down.
+//
+// Shared resources, such as the MySQL pool, the Kafka client, and the
+// TracerProvider, stay in their constructors' Fx hooks, which start before
+// the Group and stop after it. The Group and the Fx hooks share one deadline,
+// fx.StopTimeout, so their timeouts add up; see "Shutdown" in README.md.
 var Lifecycle = fx.Module(
 	"internal.lifecycle",
 	fx.Invoke(func(
-		lifecycle fx.Lifecycle,
-		relay *outbox.Outbox,
+		fxLifecycle fx.Lifecycle,
+		shutdowner fx.Shutdowner,
 		logger *slog.Logger,
-		consume messagebus.ConsumeHook,
-		serve connectrpc.ServeHook,
-	) {
-		lifecycle.Append(fx.Hook{
-			OnStart: func(context.Context) error {
-				// Run's ctx carries values only: Close stops the Relay.
-				ctx := sloghelper.NewContext(context.Background(), logger.With(slog.String("component", "outbox")))
-				go func() {
-					if err := relay.Run(ctx); err != nil {
-						logger.ErrorContext(ctx, "outbox relay stopped", sloghelper.Error(err))
-					}
-				}()
-				return nil
-			},
-			OnStop: relay.Close,
-		})
-		lifecycle.Append(consume.Hook)
-		lifecycle.Append(serve.Hook)
+		bestEffort *inmem.Dispatcher,
+		relay *outbox.Outbox,
+		consuming messagebus.Consuming,
+		serving connectrpc.Serving,
+	) error {
+		group := lifecycle.NewGroup(lifecycle.WithGroupOnFatal(func(name string, err error) {
+			logger.Error("shutting down: runtime stopped serving",
+				slog.String("component", name), logging.Error(err))
+			if shutdownErr := shutdowner.Shutdown(fx.ExitCode(1)); shutdownErr != nil {
+				logger.Error("failed to request process shutdown", logging.Error(oops.Wrap(shutdownErr)))
+			}
+		}))
+		relayLogger := logger.With(slog.String("component", "outbox"))
+		if err := errors.Join(
+			group.Add("eventbus", bestEffort),
+			group.AddRunner("outbox", relay,
+				// Run's ctx carries values only: Shutdown stops the Relay.
+				lifecycle.WithRunContext(func() context.Context {
+					return logging.NewContext(context.Background(), relayLogger)
+				})),
+			group.Add("messagebus.kafka", consuming.Service),
+			group.Add("connectrpc", serving.Service),
+		); err != nil {
+			return err
+		}
+		fxLifecycle.Append(fx.StartStopHook(group.Start, group.Shutdown))
+		return nil
 	}),
 )
