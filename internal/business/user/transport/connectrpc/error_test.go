@@ -3,6 +3,7 @@ package connectrpc
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -24,6 +25,32 @@ func TestMapErrorHidesInternalMessageAndPreservesCause(t *testing.T) {
 	}
 	if !errors.Is(mapped, cause) {
 		t.Fatalf("mapped error does not preserve diagnostic cause: %v", mapped)
+	}
+}
+
+// Intent: a request that ends with its ctx reaches the client as canceled or
+// deadline exceeded, without the text of the error that carried it, such as
+// a dial error naming the database address.
+func TestMapErrorContextEndsHideTheCarrier(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		code connect.Code
+	}{
+		"canceled":          {fmt.Errorf("dial tcp 10.0.0.5:3306: %w", context.Canceled), connect.CodeCanceled},
+		"deadline exceeded": {fmt.Errorf("dial tcp 10.0.0.5:3306: %w", context.DeadlineExceeded), connect.CodeDeadlineExceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mapped := mapError(tc.err)
+			if connect.CodeOf(mapped) != tc.code {
+				t.Fatalf("Connect code = %s, want %s", connect.CodeOf(mapped), tc.code)
+			}
+			if strings.Contains(mapped.Error(), "10.0.0.5") {
+				t.Fatalf("public Connect error leaked the carrier: %q", mapped.Error())
+			}
+			if !errors.Is(mapped, tc.err) {
+				t.Fatalf("mapped error does not preserve the cause: %v", mapped)
+			}
+		})
 	}
 }
 
