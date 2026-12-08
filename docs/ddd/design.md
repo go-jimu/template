@@ -26,6 +26,11 @@ The persistence adapter stores version `1` for a new User. Updates compare the
 loaded version and increment it atomically. A zero-row update maps to the
 Domain concurrency error.
 
+Save does not write the new version back into the Aggregate, so a rolled-back
+transaction leaves no version the database never kept. A saved instance is
+therefore spent: saving it again fails, and a further change starts from a
+fresh `Get`.
+
 ## User read model
 
 Product reads live in `application/query`, separate from the write-side
