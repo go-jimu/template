@@ -133,9 +133,11 @@ a service authorizes access to its own resources in the Application.
 
 ### Integration Messages
 
-Every Integration Message leaves through the Outbox, under the event's
-Delivery key as the message ID, so it is published at least once and the
-consumer deduplicates by ID. A message that must follow another handler's
+Every Integration Message leaves through the Outbox, so it is published at
+least once, under a message ID the consumer deduplicates by: the event's
+Delivery key, or one derived from the fact's own identity when the
+translation sets `FactID`, as `UserRegistered` does with the User ID, so a
+fact dispatched again publishes no second message. A message that must follow another handler's
 success announces that handler's result: the handler dispatches a new Domain
 Event in the transaction that calls `outbox.MarkDone`, and the publication
 listens to that event.

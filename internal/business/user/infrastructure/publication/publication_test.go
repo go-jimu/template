@@ -34,6 +34,9 @@ func TestUserRegisteredTranslatesUserCreated(t *testing.T) {
 	if out.Kind != "" {
 		t.Fatalf("kind = %q, want empty: publish.Bind names it after the payload", out.Kind)
 	}
+	if out.FactID != "user-1" {
+		t.Fatalf("fact ID = %q, want the User ID, so a re-dispatched registration publishes one message", out.FactID)
+	}
 }
 
 // Intent: a retry runs the translation again on the stored event, so it must
