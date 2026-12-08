@@ -134,12 +134,13 @@ log.
 ## Consistency and reliability
 
 One write use case changes one User Aggregate. A use case that raises Domain
-Events, `CreateUser` and `ChangePassword`, runs in `Within` of the
-`transaction.Transactor`; Repositories take their session from
+Events, `CreateUser` and `ChangePassword`, loads the User and runs its
+behavior outside any transaction, then saves it and dispatches its events in
+`Within` of the `transaction.Transactor`; Repositories take their session from
 `jimuxorm.DB.Session(ctx)`, so they write in that transaction, and the Outbox
-rejects a dispatch outside one. `ChangePassword` loads, changes, and saves the
-User and dispatches `PasswordChanged` in one transaction, guarded by the
-optimistic lock.
+rejects a dispatch outside one. The transaction holds only those writes:
+bcrypt hashing takes no connection from it, and the optimistic lock in `Save`
+rejects a User that `ChangePassword` loaded before a concurrent change.
 
 Domain Event handlers come in two kinds; `go doc
 github.com/go-jimu/components/event/outbox` is the authority on both.

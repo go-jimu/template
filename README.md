@@ -119,10 +119,10 @@ A write use case changes one Aggregate:
 Connect request
   -> Transport
   -> Application.CreateUser / ChangePassword
-  -> Transactor.Within
-       -> Repository.Get (when required)
-       -> Aggregate behavior
-       -> Repository.Save
+  -> Repository.Get (when required)
+  -> Aggregate behavior
+  -> Transactor.Within, holding only the writes
+       -> Repository.Save (optimistic lock for an update)
        -> drain Domain Events
        -> Outbox (DispatchAll): one record per must-run handler
   -> commit; the Relay runs the records
