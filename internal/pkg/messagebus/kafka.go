@@ -1,6 +1,7 @@
 // Package messagebus provides the shared Integration Message Kafka runtime.
-// The constructor owns the client; pkg.Lifecycle starts and stops consumption
-// through ConsumeHook, so the consumer stops before the client closes.
+// The constructor owns the client; pkg.Lifecycle runs consumption through
+// Consuming in its lifecycle.Group, so the consumer stops before the client
+// closes.
 package messagebus
 
 import (
@@ -104,30 +105,33 @@ func (o Option) handlerTimeout() (time.Duration, error) {
 }
 
 // KafkaOut exposes provider-neutral message ports, the payload registry, and
-// the consumer hook for pkg.Lifecycle.
+// the consumer, as Consuming, for pkg.Lifecycle.
 type KafkaOut struct {
 	fx.Out
 
 	Publisher       message.Publisher
 	Subscriber      message.Subscriber
 	PayloadRegistry *message.PayloadRegistry
-	ConsumeHook     ConsumeHook
+	Consuming       Consuming
 }
 
-// ConsumeHook starts and stops Kafka consumption.
-type ConsumeHook struct {
-	fx.Hook
+// Consuming is the Kafka consumer as a lifecycle.Service, also a
+// lifecycle.Exiter. Start returns once the consumer reached a broker; it
+// exits on its own on a fatal poll error. Shutdown polls no more and lets the
+// running handlers finish and commit; when its ctx ends first, the handlers
+// are canceled and their records left for redelivery.
+type Consuming struct {
+	lifecycle.Service
 }
 
 // NewKafka creates the go-jimu Kafka publisher and consumer. It registers the
-// client ping and close; consumption starts through ConsumeHook.
+// client ping and close; consumption runs through Consuming.
 //
 // The client carries trace context in the record headers (kotel): a publish
 // injects the publisher's traceparent, and the consumer's handlers continue
 // the producer's trace; see "Trace context" in docs/ddd/design.md.
 func NewKafka(
 	fxLifecycle fx.Lifecycle,
-	shutdowner fx.Shutdowner,
 	option Option,
 	logger *slog.Logger,
 	tracerProvider trace.TracerProvider,
@@ -186,28 +190,18 @@ func NewKafka(
 		},
 	})
 
-	// Start returns once the consumer reached a broker. A consumer that stops
-	// on its own, such as on a fatal poll error, shuts the process down.
-	// Shutdown polls no more and lets the running handlers finish and commit;
-	// when its ctx, Fx's stop budget, ends first, the handlers are canceled
-	// and their records left for redelivery.
-	consume := lifecycle.Adapt("kafka.consumer", consumer,
-		// Run's ctx carries values only: Shutdown stops the consumer.
+	// Run's ctx carries values only, the logger the handlers log through:
+	// Shutdown stops the consumer.
+	consuming := lifecycle.Adapt("messagebus.kafka", consumer,
 		lifecycle.WithRunContext(func() context.Context {
 			return logging.NewContext(context.Background(), kafkaLogger)
-		}),
-		lifecycle.WithOnFatal(func(_ string, err error) {
-			kafkaLogger.Error("shutting down: kafka consumer cannot continue", logging.Error(err))
-			if shutdownErr := shutdowner.Shutdown(fx.ExitCode(1)); shutdownErr != nil {
-				kafkaLogger.Error("failed to request process shutdown", logging.Error(oops.Wrap(shutdownErr)))
-			}
 		}),
 	)
 	return KafkaOut{
 		Publisher:       jimukafka.NewPublisher(client),
 		Subscriber:      loggingSubscriber{subscriber: consumer, logger: kafkaLogger},
 		PayloadRegistry: registry,
-		ConsumeHook:     ConsumeHook{fx.StartStopHook(consume.Start, consume.Shutdown)},
+		Consuming:       Consuming{consuming},
 	}, nil
 }
 

@@ -7,8 +7,10 @@
 // deployment is decided by the gateway's routes; see "Inbound protocol
 // boundary" in docs/ddd/design.md.
 //
-// pkg.Lifecycle starts and stops the server through ServeHook, so it stops
-// taking requests before the runtimes behind it shut down.
+// The server is a lifecycle.Service and Exiter. pkg.Lifecycle runs it in its
+// lifecycle.Group through Serving, so it stops taking requests before the
+// runtimes behind it shut down, and a server that stops on its own ends the
+// process.
 package connectrpc
 
 import (
@@ -19,13 +21,14 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/grpchealth/v2"
 	"connectrpc.com/otelconnect"
-	"github.com/go-jimu/components/logging"
+	"github.com/go-jimu/components/lifecycle"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
 	"go.opentelemetry.io/otel/trace"
@@ -100,24 +103,27 @@ type Server interface {
 	Address() string
 }
 
-// ServeOut exposes the server to bounded contexts and its ServeHook to
-// pkg.Lifecycle.
+// ServeOut exposes the server to bounded contexts, and to pkg.Lifecycle as
+// the lifecycle.Service that serves requests.
 type ServeOut struct {
 	fx.Out
 
-	Server    Server
-	ServeHook ServeHook
+	Server  Server
+	Serving Serving
 }
 
-// ServeHook starts and stops serving requests.
-type ServeHook struct {
-	fx.Hook
+// Serving is the server as a lifecycle.Service, also a lifecycle.Exiter.
+// Start mounts the registered procedures, binds the listener, and serves;
+// Shutdown reports NOT_SERVING for readiness, keeps serving for the shutdown
+// delay so load balancers stop routing, then closes the listener and drains
+// requests, all within its ctx.
+type Serving struct {
+	lifecycle.Service
 }
 
 // server is the listener, its routes, and its connect.Server.
 type server struct {
 	logger        *slog.Logger
-	shutdowner    fx.Shutdowner
 	shutdownDelay time.Duration
 	health        *grpchealth.StaticChecker
 	address       string
@@ -125,9 +131,23 @@ type server struct {
 	mux           *http.ServeMux
 	httpServer    *http.Server
 	listener      net.Listener
+
+	mu      sync.Mutex
+	started bool
+	stopped bool
+	// exited closes when Serve returns, with exitErr set: nil after Shutdown.
+	exited  chan struct{}
+	exitErr error
+
+	shutdownOnce sync.Once
+	shutdownErr  error
 }
 
-var _ Server = (*server)(nil)
+var (
+	_ Server            = (*server)(nil)
+	_ lifecycle.Service = (*server)(nil)
+	_ lifecycle.Exiter  = (*server)(nil)
+)
 
 // NewServer creates the ConnectRPC server. It serves HTTP/1.1 and unencrypted
 // HTTP/2 (h2c), accepts the Connect, gRPC, and gRPC-Web protocols, and keeps
@@ -142,7 +162,6 @@ var _ Server = (*server)(nil)
 // traceparent header, or starts one, before the Carrier logs it; see "Trace
 // context" in docs/ddd/design.md.
 func NewServer(
-	shutdowner fx.Shutdowner,
 	option Option,
 	logger *slog.Logger,
 	tracerProvider trace.TracerProvider,
@@ -177,7 +196,6 @@ func NewServer(
 	mux := http.NewServeMux()
 	s := &server{
 		logger:        logger,
-		shutdowner:    shutdowner,
 		shutdownDelay: shutdownDelay,
 		health:        health,
 		address:       option.Addr,
@@ -192,32 +210,64 @@ func NewServer(
 			MaxHeaderBytes:    16 * 1024,
 		},
 	}
-	return ServeOut{
-		Server:    s,
-		ServeHook: ServeHook{fx.Hook{OnStart: s.start, OnStop: s.stop}},
-	}, nil
+	return ServeOut{Server: s, Serving: Serving{s}}, nil
 }
 
-// start mounts the registered procedures, binds the listener, and serves.
-func (s *server) start(context.Context) error {
+// Start mounts the registered procedures, binds the listener, and serves. It
+// returns lifecycle.ErrAlreadyRunning after a Start and lifecycle.ErrStopped
+// after Shutdown.
+func (s *server) Start(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	switch {
+	case s.stopped:
+		s.mu.Unlock()
+		return lifecycle.ErrStopped
+	case s.started:
+		s.mu.Unlock()
+		return lifecycle.ErrAlreadyRunning
+	}
+	s.started = true
+	s.mu.Unlock()
+
 	s.mount()
-	listener, err := net.Listen("tcp", s.address)
+	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", s.address)
 	if err != nil {
 		return oops.With("address", s.address).
 			With("operation", "connectrpc.listen").
 			Wrap(err)
 	}
 	s.listener = listener
-	s.logger.Info("ConnectRPC server started", slog.String("address", listener.Addr().String()))
-	go s.serve()
+	exited := make(chan struct{})
+	s.mu.Lock()
+	s.exited = exited
+	s.mu.Unlock()
+	go s.serve(listener, exited)
 	s.health.SetStatus("", grpchealth.StatusServing)
+	s.logger.Info("ConnectRPC server started", slog.String("address", listener.Addr().String()))
 	return nil
 }
 
-// stop reports NOT_SERVING for readiness, keeps serving for the shutdown delay so
-// load balancers stop routing, then closes the listener and drains requests.
-// ctx bounds the whole stop, the delay included.
-func (s *server) stop(ctx context.Context) error {
+// Shutdown reports NOT_SERVING for readiness, keeps serving for the shutdown
+// delay so load balancers stop routing, then closes the listener and drains
+// requests. ctx bounds the whole shutdown, the delay included. Later calls
+// return the first call's error.
+func (s *server) Shutdown(ctx context.Context) error {
+	s.shutdownOnce.Do(func() {
+		s.mu.Lock()
+		s.stopped = true
+		started := s.started
+		s.mu.Unlock()
+		if started {
+			s.shutdownErr = s.drain(ctx)
+		}
+	})
+	return s.shutdownErr
+}
+
+func (s *server) drain(ctx context.Context) error {
 	s.health.SetStatus("", grpchealth.StatusNotServing)
 	if s.shutdownDelay > 0 {
 		s.logger.InfoContext(ctx, "ConnectRPC server not ready, closing after delay",
@@ -230,20 +280,38 @@ func (s *server) stop(ctx context.Context) error {
 		}
 	}
 	if err := s.httpServer.Shutdown(ctx); err != nil {
-		return oops.Wrap(err)
+		return oops.With("operation", "connectrpc.shutdown").Wrap(err)
 	}
 	return nil
 }
 
-func (s *server) serve() {
-	err := s.httpServer.Serve(s.listener)
-	if err == nil || errors.Is(err, http.ErrServerClosed) {
-		return
+// Exited returns a channel closed once the server stops serving, through
+// Shutdown or on its own; nil before Start.
+func (s *server) Exited() <-chan struct{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.exited
+}
+
+// ExitErr returns why the server stopped serving once Exited is closed: nil
+// after Shutdown, the accept loop's error otherwise.
+func (s *server) ExitErr() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.exitErr
+}
+
+func (s *server) serve(listener net.Listener, exited chan struct{}) {
+	err := s.httpServer.Serve(listener)
+	if errors.Is(err, http.ErrServerClosed) {
+		err = nil
+	} else {
+		err = oops.With("operation", "connectrpc.serve").Wrap(err)
 	}
-	s.logger.Error("ConnectRPC server stopped unexpectedly", logging.Error(oops.Wrap(err)))
-	if shutdownErr := s.shutdowner.Shutdown(fx.ExitCode(1)); shutdownErr != nil {
-		s.logger.Error("failed to request process shutdown", logging.Error(oops.Wrap(shutdownErr)))
-	}
+	s.mu.Lock()
+	s.exitErr = err
+	s.mu.Unlock()
+	close(exited)
 }
 
 // Registry returns the connect.Server that handlers register on.

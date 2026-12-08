@@ -123,7 +123,11 @@ collaborate through Integration Messages.
   hooks of the resource it opens.
 - `cmd/server/main.go` only loads configuration, selects modules, sets process
   timeouts, and runs Fx.
-- Every goroutine has an Fx lifecycle stop path.
+- Every goroutine has a stop path. A component that runs work is a
+  `lifecycle.Service` or `lifecycle.Runner` in `pkg.Lifecycle`'s Group, and
+  reports an exit on its own through `lifecycle.Exiter` instead of calling
+  `fx.Shutdowner`; a shared resource, such as a client or a pool, opens and
+  closes in its constructor's Fx hooks.
 
 ## Errors and logging
 

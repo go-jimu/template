@@ -35,8 +35,9 @@ tactical choices. Code and tests show how those decisions are implemented.
 - A transactional outbox: registration commits the User with the pending
   publication of `UserRegisteredV1`, which is then published at least once.
 - A go-jimu Kafka runtime for Integration Message publication and consumption.
-- Uber Fx module composition with an explicit shutdown order: server,
-  consumer, Outbox and Domain Event drain, then shared clients.
+- Uber Fx module composition, with the runtimes in one go-jimu
+  `lifecycle.Group` and an explicit shutdown order: server, consumer, Outbox
+  and Domain Event drain, then shared clients.
 - Keyset pagination over UUIDv7 IDs with an opaque page token.
 - `oops` error propagation and one outer error log through
   `logging.Error`.

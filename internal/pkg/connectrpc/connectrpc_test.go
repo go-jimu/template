@@ -3,6 +3,7 @@ package connectrpc_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/grpchealth/v2"
+	"github.com/go-jimu/components/lifecycle"
 	"github.com/go-jimu/components/logging"
 	otelobs "github.com/go-jimu/contrib/observe/otel"
 	sharedconnectrpc "github.com/go-jimu/template/internal/pkg/connectrpc"
@@ -37,8 +39,8 @@ func startServer(t *testing.T, register func(sharedconnectrpc.Server)) (*fxtest.
 		),
 		fx.Provide(func() trace.TracerProvider { return sdktrace.NewTracerProvider() }),
 		fx.Provide(sharedconnectrpc.NewServer),
-		fx.Invoke(func(lifecycle fx.Lifecycle, hook sharedconnectrpc.ServeHook) {
-			lifecycle.Append(hook.Hook)
+		fx.Invoke(func(lifecycle fx.Lifecycle, serving sharedconnectrpc.Serving) {
+			lifecycle.Append(fx.StartStopHook(serving.Start, serving.Shutdown))
 		}),
 		fx.Invoke(register),
 		fx.Populate(&server),
@@ -202,14 +204,14 @@ func TestServerRunsTheSharedInterceptor(t *testing.T) {
 	var logs syncBuffer
 	logger := slog.New(logging.NewHandler(slog.NewJSONHandler(&logs, nil),
 		logging.WithHandleFunc(otelobs.LogAttrs)))
-	out, err := sharedconnectrpc.NewServer(nil, sharedconnectrpc.Option{Addr: "127.0.0.1:0"},
+	out, err := sharedconnectrpc.NewServer(sharedconnectrpc.Option{Addr: "127.0.0.1:0"},
 		logger, sdktrace.NewTracerProvider())
 	if err != nil {
 		t.Fatal(err)
 	}
 	register(out.Server, "/test.private.v1.Service/Call")
 	register(out.Server, "/test.public.v1.Service/Call")
-	if err = out.ServeHook.OnStart(context.Background()); err != nil {
+	if err = out.Serving.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	for _, procedure := range []string{"/test.private.v1.Service/Call", "/test.public.v1.Service/Call"} {
@@ -219,7 +221,7 @@ func TestServerRunsTheSharedInterceptor(t *testing.T) {
 			t.Fatalf("POST %s = %d, want 200", url, got)
 		}
 	}
-	if err = out.ServeHook.OnStop(context.Background()); err != nil {
+	if err = out.Serving.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -253,29 +255,29 @@ func TestServerShutsDown(t *testing.T) {
 	}
 }
 
-// startDirect starts the server without Fx, so a test can call the stop
-// hook with its own ctx.
+// startDirect starts the server without Fx, so a test can call Shutdown with
+// its own ctx.
 func startDirect(t *testing.T, delay string) (sharedconnectrpc.ServeOut, func(context.Context) error) {
 	t.Helper()
-	out, err := sharedconnectrpc.NewServer(nil, sharedconnectrpc.Option{
+	out, err := sharedconnectrpc.NewServer(sharedconnectrpc.Option{
 		Addr: "127.0.0.1:0", ShutdownDelay: delay,
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)), sdktrace.NewTracerProvider())
 	if err != nil {
 		t.Fatal(err)
 	}
 	register(out.Server, "/test.public.v1.Service/Call")
-	if err = out.ServeHook.OnStart(context.Background()); err != nil {
+	if err = out.Serving.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	stopped := false
 	t.Cleanup(func() {
 		if !stopped {
-			_ = out.ServeHook.OnStop(context.Background())
+			_ = out.Serving.Shutdown(context.Background())
 		}
 	})
 	return out, func(ctx context.Context) error {
 		stopped = true
-		return out.ServeHook.OnStop(ctx)
+		return out.Serving.Shutdown(ctx)
 	}
 }
 
@@ -324,5 +326,50 @@ func TestShutdownDelayEndsWithStopContext(t *testing.T) {
 	_ = stop(ctx)
 	if elapsed := time.Since(started); elapsed > 2*time.Second {
 		t.Fatalf("stop took %v with a 100ms ctx and a 10s delay", elapsed)
+	}
+}
+
+// Intent: the server reports its exit to the lifecycle.Group that runs it:
+// no exit before Start, and a clean one, with no error, after Shutdown.
+func TestServerReportsItsExit(t *testing.T) {
+	out, stop := startDirect(t, "0s")
+	exiter, ok := out.Serving.Service.(lifecycle.Exiter)
+	if !ok {
+		t.Fatal("Serving is not a lifecycle.Exiter: a Group cannot tell it stopped")
+	}
+	exited := exiter.Exited()
+	select {
+	case <-exited:
+		t.Fatal("Exited closed while serving")
+	default:
+	}
+	if err := stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-exited:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Exited did not close after Shutdown")
+	}
+	if err := exiter.ExitErr(); err != nil {
+		t.Fatalf("ExitErr() = %v after Shutdown, want nil", err)
+	}
+	if err := out.Serving.Start(context.Background()); !errors.Is(err, lifecycle.ErrStopped) {
+		t.Fatalf("Start() after Shutdown = %v, want %v", err, lifecycle.ErrStopped)
+	}
+}
+
+// Intent: a server that never started has nothing to report or drain.
+func TestServerBeforeStart(t *testing.T) {
+	out, err := sharedconnectrpc.NewServer(sharedconnectrpc.Option{Addr: "127.0.0.1:0"},
+		slog.New(slog.NewTextHandler(io.Discard, nil)), sdktrace.NewTracerProvider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exited := out.Serving.Service.(lifecycle.Exiter).Exited(); exited != nil {
+		t.Fatal("Exited() is not nil before Start")
+	}
+	if err = out.Serving.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 }

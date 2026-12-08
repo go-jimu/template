@@ -275,22 +275,37 @@ registrations. `cmd/server/main.go` loads and supplies aggregate configuration,
 selects modules, configures process timeouts, and runs Fx; it does not validate
 or construct individual components.
 
-Each runtime component validates its own option. Constructors register the
-hooks of the resource they open: the database package pings the xorm engine,
-and messagebus pings and closes the Kafka client.
+Each runtime component validates its own option. Fx and the go-jimu
+`lifecycle` package split the work by what a component is:
+
+- A shared resource, such as the MySQL pool, the Kafka client, or the
+  TracerProvider, stays in Fx: its constructor registers the hooks of what it
+  opens. The database package pings the xorm engine, messagebus pings and
+  closes the Kafka client, and telemetry flushes the TracerProvider. A
+  resource has no work of its own to drain, so it is no `lifecycle.Service`.
+- A runtime, a component that runs work, is a `lifecycle.Service` or
+  `lifecycle.Runner`, and `pkg.Lifecycle` runs every runtime in one
+  `lifecycle.Group`, which Fx starts and shuts down through one hook. A
+  runtime does not take `fx.Shutdowner`: the Group watches each one, and a
+  runtime that stops serving on its own, such as a server whose accept loop
+  fails or a consumer whose polls fail for good, shuts the process down
+  through the Group.
+
+Constructors run before `pkg.Lifecycle`, so resource hooks start before the
+Group and stop after it: every runtime can use them until it has stopped.
 
 Shutdown drains only the process's entry points, so that every running
 execution reaches its end: committed or rolled back, acknowledged or left
 for redelivery. Running work keeps a ctx that shutdown does not cancel and
 is bounded by its own timeout; only the end of the stop budget abandons it.
-`pkg.Lifecycle` is listed after every bounded-context module and registers
-the best-effort dispatcher, the Outbox's Relay, the Kafka consumer, and the
-ConnectRPC server, in that order. The dispatcher and the Relay start first,
-so the events and records of the first requests are handed to them at commit.
-The Relay and the consumer are `lifecycle.Runner`s that `lifecycle.Adapt`
-turns into Fx hooks: the consumer's start returns once it reached a broker,
-and either one stopping on its own shuts the process down. Fx stops hooks in
-reverse, so shutdown runs:
+`pkg.Lifecycle` is listed after every bounded-context module and adds the
+best-effort dispatcher, the Outbox's Relay, the Kafka consumer, and the
+ConnectRPC server to its Group, in that order. The dispatcher and the Relay
+start first, so the events and records of the first requests are handed to
+them at commit; the consumer's start returns once it reached a broker. When a
+runtime fails to start, the Group shuts the started ones down in reverse. The
+Group shuts the runtimes down in reverse, and Fx then stops the resources, so
+shutdown runs:
 
 1. Entry points stop taking work and finish what is running. The server
    reports `NOT_SERVING` for readiness, keeps serving for
@@ -317,8 +332,9 @@ reverse, so shutdown runs:
    MySQL's, are not closed: closing adds no guarantee to running work, and
    MySQL rolls back any transaction still open when the process exits.
 
-Each step can still use everything stopped after it. Fx runs the stop hooks
-one after another on one deadline, `fx.StopTimeout` (30s in `cmd/server`),
+Each step can still use everything stopped after it. The Group and then the
+Fx hooks stop one after another on one deadline, `fx.StopTimeout` (30s in
+`cmd/server`),
 so their durations add up: the shutdown delay (5s) plus the request drain,
 the consumer's running handlers (`kafka.handler-timeout`, 5s), and the
 Outbox: its running records, then the best-effort handlers
