@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/go-jimu/components/event/outbox"
-	"github.com/go-jimu/components/event/outbox/publish"
 	"github.com/go-jimu/components/message"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-jimu/template/internal/business/user/application"
@@ -72,7 +71,7 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	published := make(publishedMessages, 1)
-	if err = publish.Bind(relay, publication.UserRegisteredHandler, published, publication.UserRegistered); err != nil {
+	if err = publication.Bind(relay, published); err != nil {
 		t.Fatal(err)
 	}
 	transactor := database.NewTransactor(db)

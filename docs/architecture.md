@@ -28,7 +28,7 @@ SQL or a repository changed.
 | Aggregate, transaction, Repository, CQRS, or collaboration shape | `docs/ddd/design.md` | Domain/Application plus adapters |
 | RPC contract for this deployment | `proto/<context>/private/v1` | Transport mapping; regenerate `gen/` |
 | RPC contract for external clients | `proto/<context>/public/v1`; keep it backward compatible | Transport mapping; regenerate `gen/` |
-| Published Integration Message contract | `proto/<context>/integration/v1` | `infrastructure/publication` translation and Message Subscriber |
+| Published Integration Message contract | `proto/<context>/integration/v1` | `infrastructure/publication` and Message Subscriber |
 | Write use case | Model and design sections for the scenario | `Application` method and Domain behavior |
 | Product read | Read-model section in design | `application/query` query object and Infrastructure QueryRepository |
 | MySQL mapping or SQL | Aggregate/persistence design | `infrastructure` and a new `migrations/NNN_*.sql` |
@@ -49,7 +49,7 @@ internal/business/<context>/
   transport/connectrpc/            inbound API mapping
   transport/messagesubscriber/     inbound Integration Message mapping
   infrastructure/                  xorm, DO conversion, ACLs, outbound adapters
-  infrastructure/publication/      Domain Event to published Integration Message translation
+  infrastructure/publication/      outbound Integration Messages: translations and their Bind
   <context>.go                     bounded-context Fx module, `business.<context>`
 proto/<context>/private/v1/        RPC contract for this deployment
 proto/<context>/public/v1/         RPC contract for external clients; backward compatible
@@ -118,14 +118,15 @@ collaborate through Integration Messages.
 - xorm Data Objects are separate types. Conversion is explicit in
   `infrastructure/convert.go` through exported fields, copying slices, with no
   `Restore`/`Rehydrate` hook or reflection.
-- `infrastructure/publication` translates a Domain Event into a published
-  Integration Message with a plain function of the event, returning
-  `publish.Outgoing` (`UserCreated` becomes `UserRegisteredV1`). The context's
-  Fx module binds each one with `publish.Bind`, one line per published
-  message, so those lines list what the context publishes. The Relay runs it
-  until the message is published, with the event's Delivery key as the message
-  ID, so the consumer deduplicates retries by ID; never publish an Integration
-  Message outside it.
+- `infrastructure/publication` is the outbound Integration Message adapter. A
+  translation is a plain function of a Domain Event returning
+  `publish.Outgoing` (`UserCreated` becomes `UserRegisteredV1`). The package's
+  `Bind`, which the context's Fx module invokes, binds each translation with
+  `publish.Bind`, one line per published message, so it lists what the
+  context publishes. The Relay runs each one and publishes through
+  `message.Publisher` until Publish succeeds, with the event's Delivery key as
+  the message ID, so the consumer deduplicates retries by ID; never publish an
+  Integration Message outside it.
 
 ### Runtime and composition
 

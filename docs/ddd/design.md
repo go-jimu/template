@@ -98,8 +98,8 @@ JSON field names are a stored contract.
 `UserCreated` into the generated `UserRegisteredV1` published contract. It is
 a plain function of the event, with no business decision, so it lives with
 the other outbound adapters, and Application imports neither the contract nor
-the message runtime. The User module binds it with `publish.Bind`, which makes
-it a must-run handler: the Relay runs it on the stored event and publishes
+the message runtime. `publication.Bind`, which the User module invokes, binds
+it with `publish.Bind`, which makes it a must-run handler: the Relay runs it on the stored event and publishes
 through the provider-neutral `message.Publisher` until it succeeds, with the
 outbox Delivery key as the message ID, the same on every retry of one
 registration. Publication runs only this way, so a consumer always

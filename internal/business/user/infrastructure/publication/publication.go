@@ -1,8 +1,12 @@
-// Package publication translates User Domain Events into the Integration
-// Messages the User context publishes. Each translation is a plain function
-// of the event, which the User module binds to the Outbox with publish.Bind:
-// the Relay runs it on the stored event until the message is published, under
-// the event's Delivery key as the message ID.
+// Package publication is the User context's outbound Integration Message
+// adapter: Bind lists the messages the context publishes, and each
+// translation turns a Domain Event into one of them.
+//
+// Bind binds each translation to the Outbox with publish.Bind. The Relay
+// runs it on the stored event and publishes the message through the
+// message.Publisher, the Kafka producer, until Publish succeeds, under the
+// event's Delivery key as the message ID; the consumer deduplicates the
+// retries by it.
 //
 // A translation runs again on every retry, and on records written by an older
 // version, so it reads only the event: never the clock, and every field an
@@ -11,7 +15,9 @@
 package publication
 
 import (
+	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/components/event/outbox/publish"
+	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/user/domain"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -21,6 +27,12 @@ import (
 // UserRegisteredV1. It keys the handler's outbox records, so it stays the same
 // across versions.
 const UserRegisteredHandler = "user.publish-user-registered"
+
+// Bind registers every Integration Message the User context publishes, one
+// line each, on the Outbox's Relay, which publishes them through publisher.
+func Bind(relay *outbox.Outbox, publisher message.Publisher) error {
+	return publish.Bind(relay, UserRegisteredHandler, publisher, UserRegistered)
+}
 
 // UserRegistered translates UserCreated into UserRegisteredV1, keyed by the
 // User so one User's messages keep their order.

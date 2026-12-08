@@ -2,9 +2,6 @@
 package user
 
 import (
-	"github.com/go-jimu/components/event/outbox"
-	"github.com/go-jimu/components/event/outbox/publish"
-	"github.com/go-jimu/components/message"
 	"github.com/go-jimu/template/gen/user/private/v1/userv1connect"
 	"github.com/go-jimu/template/gen/user/public/v1/userpublicv1connect"
 	"github.com/go-jimu/template/internal/business/user/application"
@@ -27,12 +24,8 @@ var Module = fx.Module(
 		userconnectrpc.NewHandler,
 		userconnectrpc.NewProfileHandler,
 	),
-	// The Integration Messages the User context publishes, one line each:
-	// publish.Bind registers the Domain Event type on the Outbox and runs the
-	// translation under the handler name until the message is published.
-	fx.Invoke(func(relay *outbox.Outbox, publisher message.Publisher) error {
-		return publish.Bind(relay, publication.UserRegisteredHandler, publisher, publication.UserRegistered)
-	}),
+	// Publish the context's Integration Messages through the Outbox.
+	fx.Invoke(publication.Bind),
 	fx.Invoke(func(
 		handler userv1connect.UserServiceHandler,
 		profiles userpublicv1connect.ProfileServiceHandler,
