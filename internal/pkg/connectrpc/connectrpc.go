@@ -130,11 +130,13 @@ type server struct {
 	registry      *connect.Server
 	mux           *http.ServeMux
 	httpServer    *http.Server
-	listener      net.Listener
 
 	mu      sync.Mutex
 	started bool
 	stopped bool
+	// listener is set once Start binds it; a Start whose bind failed leaves
+	// it nil, and Shutdown then has nothing to drain.
+	listener net.Listener
 	// exited closes when Serve returns, with exitErr set: nil after Shutdown.
 	exited  chan struct{}
 	exitErr error
@@ -239,9 +241,9 @@ func (s *server) Start(ctx context.Context) error {
 			With("operation", "connectrpc.listen").
 			Wrap(err)
 	}
-	s.listener = listener
 	exited := make(chan struct{})
 	s.mu.Lock()
+	s.listener = listener
 	s.exited = exited
 	s.mu.Unlock()
 	go s.serve(listener, exited)
@@ -258,9 +260,9 @@ func (s *server) Shutdown(ctx context.Context) error {
 	s.shutdownOnce.Do(func() {
 		s.mu.Lock()
 		s.stopped = true
-		started := s.started
+		serving := s.listener != nil
 		s.mu.Unlock()
-		if started {
+		if serving {
 			s.shutdownErr = s.drain(ctx)
 		}
 	})
@@ -332,6 +334,8 @@ func (s *server) mount() {
 // Address returns the bound address after startup or the configured address
 // before startup.
 func (s *server) Address() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.listener != nil {
 		return s.listener.Addr().String()
 	}

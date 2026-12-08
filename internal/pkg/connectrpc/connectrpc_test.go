@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -371,5 +372,32 @@ func TestServerBeforeStart(t *testing.T) {
 	}
 	if err = out.Serving.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Intent: a server whose listener failed to bind serves nothing, so its
+// Shutdown returns at once instead of waiting out the shutdown delay.
+func TestServerShutdownAfterFailedBind(t *testing.T) {
+	occupied, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer occupied.Close()
+	out, err := sharedconnectrpc.NewServer(sharedconnectrpc.Option{
+		Addr: occupied.Addr().String(), ShutdownDelay: "1m",
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)), sdktrace.NewTracerProvider())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = out.Serving.Start(context.Background()); err == nil {
+		t.Fatal("Start() bound an occupied address")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err = out.Serving.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown() = %v, want nil at once", err)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("Shutdown() waited out the shutdown delay")
 	}
 }
