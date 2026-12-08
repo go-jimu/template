@@ -1,5 +1,5 @@
-// Package messagesubscriber adapts Integration Messages into Notification commands.
-package messagesubscriber
+// Package messagehandler adapts Integration Messages into Notification commands.
+package messagehandler
 
 import (
 	"context"
@@ -11,18 +11,18 @@ import (
 	"github.com/samber/oops"
 )
 
-// UserRegisteredSubscriber turns UserRegisteredV1 into a welcome
+// UserRegisteredHandler turns UserRegisteredV1 into a welcome
 // notification. The Notification module binds Handle with message.Bind, which
 // registers the payload type and hands Handle only that type.
-type UserRegisteredSubscriber struct {
+type UserRegisteredHandler struct {
 	application *application.Application
 }
 
-// NewUserRegisteredSubscriber creates the UserRegisteredV1 subscriber.
-func NewUserRegisteredSubscriber(
+// NewUserRegisteredHandler creates the UserRegisteredV1 Message Handler.
+func NewUserRegisteredHandler(
 	application *application.Application,
-) *UserRegisteredSubscriber {
-	return &UserRegisteredSubscriber{application: application}
+) *UserRegisteredHandler {
+	return &UserRegisteredHandler{application: application}
 }
 
 // Handle validates the payload and delegates once to
@@ -30,7 +30,7 @@ func NewUserRegisteredSubscriber(
 // contract fails the same way on every delivery, so its error wraps
 // message.ErrPermanent and the consumer drops it at once; an Application
 // error stays retryable.
-func (s *UserRegisteredSubscriber) Handle(
+func (s *UserRegisteredHandler) Handle(
 	ctx context.Context,
 	integrationMessage message.Message,
 	payload *userintegrationv1.UserRegisteredV1,

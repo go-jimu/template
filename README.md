@@ -60,7 +60,7 @@ rest.
   are query objects in `application/query` that never load the Aggregate. A
   handler in `application/eventhandler` reacts to a Domain Event with a
   business decision.
-- **Transport**: inbound adapters only. A handler or Message Subscriber
+- **Transport**: inbound adapters only. An RPC handler or Message Handler
   delegates once and maps errors; it logs nothing it returns.
 - **Infrastructure**: Repositories write in the use case's transaction
   (`jimuxorm.DB.Session(ctx)`); Data Objects convert explicitly in
