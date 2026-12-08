@@ -91,6 +91,30 @@ func TestEntrypointsImportModulesNotBusinessInternals(t *testing.T) {
 	}
 }
 
+// Intent: the shared runtime serves every bounded context and knows none, so
+// a context's packages and generated contracts stay out of internal/pkg.
+func TestSharedRuntimeImportsNoBusinessOrContracts(t *testing.T) {
+	module := readModulePath(t)
+	err := filepath.WalkDir("pkg", func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() || !strings.HasSuffix(path, ".go") ||
+			strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		for _, imported := range importsOf(t, path) {
+			if hasAnyPrefix(imported, module+"/internal/business/", module+"/gen/") {
+				t.Errorf("%s imports %q; internal/pkg may not depend on a bounded context or its contracts", path, imported)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func readModulePath(t *testing.T) string {
 	t.Helper()
 	data, err := os.ReadFile("../go.mod")
