@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-jimu/components/message"
 	jimukafka "github.com/go-jimu/contrib/message/kafka"
@@ -70,16 +71,36 @@ func TestLoggingSubscriberWrapsHandlers(t *testing.T) {
 	}
 }
 
-// Intent: failure-policy retry retries a handler failure in place, while drop
-// drops it at once.
+// Intent: failure-policy retry retries a transient handler failure in place
+// for up to retry-max-elapsed, at any attempt, and drops a panic at once;
+// drop drops every failure at once.
 func TestFailurePolicy(t *testing.T) {
-	failure := jimukafka.Error{Stage: jimukafka.StageHandle, Err: errors.New("db down"), Attempt: 1}
-	for name, want := range map[string]jimukafka.FailureAction{
-		failurePolicyRetry: jimukafka.FailureActionRetry,
-		failurePolicyDrop:  jimukafka.FailureActionDrop,
-	} {
-		if got := failurePolicy(name).Decide(context.Background(), failure); got != want {
-			t.Errorf("failurePolicy(%q) decided %v, want %v", name, got, want)
-		}
+	transient := errors.New("db down")
+	now := time.Now()
+	tests := []struct {
+		name    string
+		policy  string
+		failure jimukafka.Error
+		want    jimukafka.FailureAction
+	}{
+		{"retry, many attempts within the budget", failurePolicyRetry,
+			jimukafka.Error{Stage: jimukafka.StageHandle, Err: transient, Attempt: 100, FirstAttemptAt: now.Add(-time.Minute)},
+			jimukafka.FailureActionRetry},
+		{"retry, past the budget", failurePolicyRetry,
+			jimukafka.Error{Stage: jimukafka.StageHandle, Err: transient, Attempt: 2, FirstAttemptAt: now.Add(-time.Hour)},
+			jimukafka.FailureActionDrop},
+		{"retry, a panic", failurePolicyRetry,
+			jimukafka.Error{Stage: jimukafka.StageHandle, Err: &jimukafka.PanicError{Value: "nil map"}, Attempt: 1, FirstAttemptAt: now},
+			jimukafka.FailureActionDrop},
+		{"drop", failurePolicyDrop,
+			jimukafka.Error{Stage: jimukafka.StageHandle, Err: transient, Attempt: 1, FirstAttemptAt: now},
+			jimukafka.FailureActionDrop},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := failurePolicy(tt.policy, 10*time.Minute).Decide(context.Background(), tt.failure); got != tt.want {
+				t.Errorf("Decide = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

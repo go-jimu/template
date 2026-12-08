@@ -4,8 +4,10 @@
 //
 // Bind binds each translation to the Outbox with publish.Bind, as a must-run
 // handler. The Relay runs it on the stored event and publishes the message
-// through message.Publisher until Publish succeeds, with the event's Delivery
-// key as the message ID, so the consumer deduplicates retries by ID.
+// through message.Publisher until Publish succeeds, under a message ID the
+// consumer's Inbox deduplicates by. A translation sets FactID when the event
+// carries the identity of its fact, so the Inbox also drops the fact
+// dispatched again; see "Message ID" in package publish.
 //
 // A translation runs again on every retry, and on records written by an older
 // version, so it is a function of the event alone: it reads no clock, and a
@@ -42,9 +44,11 @@ func Bind(relay *outbox.Outbox, publisher message.Publisher) error {
 }
 
 // UserRegistered translates UserCreated into UserRegisteredV1, keyed by the
-// User so one User's messages keep their order.
+// User so one User's messages keep their order. A User registers once, so
+// its ID identifies the fact.
 func UserRegistered(created domain.UserCreated) publish.Outgoing {
 	return publish.Outgoing{
+		FactID: created.UserID,
 		Payload: &userintegrationv1.UserRegisteredV1{
 			UserId:     created.UserID,
 			Name:       created.Name,
@@ -57,7 +61,8 @@ func UserRegistered(created domain.UserCreated) publish.Outgoing {
 }
 
 // PasswordChanged translates PasswordChanged into PasswordChangedV1, keyed by
-// the User so one User's messages keep their order.
+// the User so one User's messages keep their order. A User changes its
+// password many times and the event carries no version, so it sets no FactID.
 func PasswordChanged(changed domain.PasswordChanged) publish.Outgoing {
 	return publish.Outgoing{
 		Payload: &userintegrationv1.PasswordChangedV1{

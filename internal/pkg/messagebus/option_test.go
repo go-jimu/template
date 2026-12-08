@@ -8,19 +8,21 @@ import (
 
 func TestOptionValidate(t *testing.T) {
 	valid := messagebus.Option{
-		Brokers:        []string{"localhost:9092"},
-		ClientID:       "go-jimu-template",
-		ConsumerGroup:  "go-jimu-template",
-		Topics:         []string{"user.integration.v1.UserRegisteredV1"},
-		FailurePolicy:  "retry",
-		HandlerTimeout: "5s",
-		MaxPollRecords: 10,
+		Brokers:         []string{"localhost:9092"},
+		ClientID:        "go-jimu-template",
+		ConsumerGroup:   "go-jimu-template",
+		Topics:          []string{"user.integration.v1.UserRegisteredV1"},
+		FailurePolicy:   "retry",
+		RetryMaxElapsed: "10m",
+		HandlerTimeout:  "5s",
+		MaxPollRecords:  10,
 	}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("Validate() error = %v", err)
 	}
 	drop := valid
 	drop.FailurePolicy = "drop"
+	drop.RetryMaxElapsed = "" // only retry uses it
 	if err := drop.Validate(); err != nil {
 		t.Fatalf("Validate() with failure-policy drop error = %v", err)
 	}
@@ -35,6 +37,8 @@ func TestOptionValidate(t *testing.T) {
 		{name: "topics", mutate: func(option *messagebus.Option) { option.Topics = nil }},
 		// dlq was removed with the retry topics in contrib message/kafka v0.5.0.
 		{name: "failure policy dlq", mutate: func(option *messagebus.Option) { option.FailurePolicy = "dlq" }},
+		{name: "retry max elapsed missing", mutate: func(option *messagebus.Option) { option.RetryMaxElapsed = "" }},
+		{name: "retry max elapsed zero", mutate: func(option *messagebus.Option) { option.RetryMaxElapsed = "0s" }},
 		{name: "handler timeout missing", mutate: func(option *messagebus.Option) { option.HandlerTimeout = "" }},
 		{name: "handler timeout invalid", mutate: func(option *messagebus.Option) { option.HandlerTimeout = "soon" }},
 		{name: "handler timeout zero", mutate: func(option *messagebus.Option) { option.HandlerTimeout = "0s" }},

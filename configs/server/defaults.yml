@@ -28,9 +28,12 @@ kafka:
   consumer-group: ${KAFKA_CONSUMER_GROUP:go-jimu-template}
   topics:
     - user.integration.v1.UserRegisteredV1
-  # retry handles a failed message again in place, after a backoff, and drops
-  # it after 3 attempts; drop commits it and moves on at once.
+  # retry handles a failed message again in place, after a backoff, for up to
+  # retry-max-elapsed, then drops it; drop commits it and moves on at once.
   failure-policy: ${KAFKA_FAILURE_POLICY:retry}
+  # How long retry holds a failing message, and its partition, for a
+  # dependency to recover.
+  retry-max-elapsed: ${KAFKA_RETRY_MAX_ELAPSED:10m}
   # A batch must end within the 60s rebalance timeout:
   # max-poll-records × handler-timeout stays below it.
   handler-timeout: ${KAFKA_HANDLER_TIMEOUT:5s}

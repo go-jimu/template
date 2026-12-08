@@ -31,9 +31,15 @@ type Option struct {
 	ConsumerGroup string   `json:"consumer-group" toml:"consumer-group" yaml:"consumer-group"`
 	Topics        []string `json:"topics" toml:"topics" yaml:"topics"`
 	// FailurePolicy is retry or drop. retry handles a failed message again in
-	// place, after a backoff and before the rest of its partition, and drops
-	// it after 3 attempts; drop commits it and moves on at once.
+	// place, after a backoff and before the rest of its partition, for up to
+	// RetryMaxElapsed, then drops it; a message no retry can fix, marked
+	// message.ErrPermanent or panicking its handler, it drops at once. drop
+	// commits every failed message and moves on at once.
 	FailurePolicy string `json:"failure-policy" toml:"failure-policy" yaml:"failure-policy"`
+	// RetryMaxElapsed is how long retry keeps a failing message at the head
+	// of its partition, such as "10m": size it to the dependency outage the
+	// partition should ride out. Required with failure-policy retry.
+	RetryMaxElapsed string `json:"retry-max-elapsed" toml:"retry-max-elapsed" yaml:"retry-max-elapsed"`
 	// HandlerTimeout bounds one handling of one message, such as "5s".
 	HandlerTimeout string `json:"handler-timeout" toml:"handler-timeout" yaml:"handler-timeout"`
 	// MaxPollRecords caps the records of one batch. A batch must finish
@@ -53,12 +59,39 @@ const (
 
 // Validate checks the option before NewKafka opens the client.
 func (o Option) Validate() error {
-	_, err := o.handlerTimeout()
+	_, err := o.parse()
 	return err
 }
 
-// handlerTimeout validates o and returns the parsed handler timeout.
-func (o Option) handlerTimeout() (time.Duration, error) {
+// parsedOption holds an Option's validated durations.
+type parsedOption struct {
+	handlerTimeout  time.Duration
+	retryMaxElapsed time.Duration
+}
+
+// parse validates o and returns its parsed durations.
+func (o Option) parse() (parsedOption, error) {
+	timeout, err := o.handlerTimeoutOf()
+	if err != nil {
+		return parsedOption{}, err
+	}
+	parsed := parsedOption{handlerTimeout: timeout}
+	if o.FailurePolicy == failurePolicyRetry {
+		elapsed, err := time.ParseDuration(o.RetryMaxElapsed)
+		if err != nil {
+			return parsedOption{}, oops.With("option", "retry-max-elapsed").With("value", o.RetryMaxElapsed).Wrap(err)
+		}
+		if elapsed <= 0 {
+			return parsedOption{}, fmt.Errorf("kafka retry-max-elapsed %q must be positive", o.RetryMaxElapsed)
+		}
+		parsed.retryMaxElapsed = elapsed
+	}
+	return parsed, nil
+}
+
+// handlerTimeoutOf validates o but RetryMaxElapsed, and returns the parsed
+// handler timeout.
+func (o Option) handlerTimeoutOf() (time.Duration, error) {
 	if len(o.Brokers) == 0 {
 		return 0, errors.New("kafka brokers are required")
 	}
@@ -135,7 +168,7 @@ func NewKafka(
 	logger *slog.Logger,
 	tracerProvider trace.TracerProvider,
 ) (KafkaOut, error) {
-	handlerTimeout, err := option.handlerTimeout()
+	parsed, err := option.parse()
 	if err != nil {
 		return KafkaOut{}, err
 	}
@@ -159,9 +192,9 @@ func NewKafka(
 	registry := message.NewPayloadRegistry()
 	consumer, err := jimukafka.NewConsumer(
 		client,
-		failurePolicy(option.FailurePolicy),
+		failurePolicy(option.FailurePolicy, parsed.retryMaxElapsed),
 		jimukafka.WithPayloadResolver(registry),
-		jimukafka.WithHandlerTimeout(handlerTimeout),
+		jimukafka.WithHandlerTimeout(parsed.handlerTimeout),
 		jimukafka.WithMaxPollRecords(option.MaxPollRecords),
 		jimukafka.WithLogger(kafkaLogger),
 		jimukafka.WithRecordContext(continueRecordTrace),
@@ -221,9 +254,16 @@ func continueRecordTrace(ctx context.Context, record *kgo.Record) context.Contex
 	return otelobs.ContinueTrace(ctx, record.Context)
 }
 
-func failurePolicy(name string) jimukafka.FailurePolicy {
+func failurePolicy(name string, maxElapsed time.Duration) jimukafka.FailurePolicy {
 	if name == failurePolicyRetry {
-		return jimukafka.RetryPolicy(jimukafka.RetryConfig{})
+		return jimukafka.RetryPolicy(jimukafka.RetryConfig{
+			UnlimitedAttempts: true,
+			MaxElapsed:        maxElapsed,
+			// A message that panics its handler panics it on every attempt.
+			Retryable: func(failure jimukafka.Error) bool {
+				return jimukafka.DefaultRetryable(failure) && !errors.Is(failure.Err, jimukafka.ErrHandlerPanic)
+			},
+		})
 	}
 	return jimukafka.DropAndCommitPolicy()
 }

@@ -94,7 +94,11 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		_ = bestEffort.Shutdown(closeCtx)
 	})
 
-	t.Run("committed registration is published once under the record ID", func(t *testing.T) {
+	// The first registration and the ID its message was published under.
+	var registered domain.UserCreated
+	var registeredID string
+
+	t.Run("committed registration is published once", func(t *testing.T) {
 		requestCtx, request := provider.Tracer("test").Start(ctx, "request")
 		created, err := app.CreateUser(requestCtx, application.CreateUser{
 			Name: "Outbox", Password: "current-pass", Email: "outbox@example.com",
@@ -115,9 +119,11 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		if _, err = engine.SQL("SELECT id FROM outbox_records WHERE handler = ?", publication.UserRegisteredHandler).Get(&recordID); err != nil {
 			t.Fatal(err)
 		}
-		if sent.ID() != recordID+"/0" || sent.Key() != created.ID {
-			t.Fatalf("message ID/key = %q/%q, want %q/%q", sent.ID(), sent.Key(), recordID+"/0", created.ID)
+		if sent.ID() == "" || sent.ID() == recordID+"/0" || sent.Key() != created.ID {
+			t.Fatalf("message ID/key = %q/%q, want an ID derived from the fact, not the record, and key %q", sent.ID(), sent.Key(), created.ID)
 		}
+		registered = domain.UserCreated{UserID: created.ID, Name: "Outbox", Email: "outbox@example.com", OccurredAt: sent.OccurredAt()}
+		registeredID = sent.ID()
 		waitForStatus(t, engine, recordID, outbox.StatusDone)
 		if got.span.TraceID() != request.SpanContext().TraceID() {
 			t.Fatalf("handler trace = %s, want the registration's %s", got.span.TraceID(), request.SpanContext().TraceID())
@@ -206,6 +212,26 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		payload, ok := got.message.Payload().(*userintegrationv1.PasswordChangedV1)
 		if !ok || payload.GetUserId() != created.ID || got.message.Key() != created.ID {
 			t.Fatalf("published %T %v with key %q, want PasswordChangedV1 of %s", got.message.Payload(), got.message.Payload(), got.message.Key(), created.ID)
+		}
+	})
+
+	// Last: the extra records would change the counts above.
+	t.Run("a registration dispatched again is published under the same message ID", func(t *testing.T) {
+		if registeredID == "" {
+			t.Skip("the first registration was not published")
+		}
+		if err := transactor.Within(ctx, func(ctx context.Context) error {
+			return dispatcher.Dispatch(ctx, registered)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-published:
+			if got.message.ID() != registeredID {
+				t.Fatalf("message ID = %q, want %q of the first dispatch, which the consumer's Inbox drops", got.message.ID(), registeredID)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("UserRegisteredV1 was not published again")
 		}
 	})
 }

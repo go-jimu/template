@@ -7,9 +7,9 @@ require (
 	connectrpc.com/grpchealth/v2 v2.0.0
 	connectrpc.com/otelconnect v0.12.0
 	github.com/DATA-DOG/go-sqlmock v1.5.2
-	github.com/go-jimu/components v1.0.4
-	github.com/go-jimu/contrib/event/outbox/xorm v1.0.1
-	github.com/go-jimu/contrib/message/kafka v1.0.0
+	github.com/go-jimu/components v1.0.6
+	github.com/go-jimu/contrib/event/outbox/xorm v1.0.2
+	github.com/go-jimu/contrib/message/kafka v1.0.3
 	github.com/go-jimu/contrib/observe/otel v1.0.0
 	github.com/go-jimu/contrib/transaction/xorm v1.0.0
 	github.com/go-playground/validator/v10 v10.30.3
