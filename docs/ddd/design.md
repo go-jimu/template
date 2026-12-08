@@ -121,9 +121,10 @@ the Outbox rejects a dispatch outside a transaction.
 Domain Event handlers come in two kinds; `go doc
 github.com/go-jimu/components/event/outbox` is the authority on both.
 
-- **Must-run** handlers, whose effect must not be lost, implement
-  `outbox.Handler` and subscribe to the Outbox; their event types are
-  registered with the `outbox.Registry`. The use case dispatches inside its
+- **Must-run** handlers, whose effect must not be lost, are bound to the
+  Outbox with `outbox.Bind`, which registers their event type with the
+  `outbox.Registry` and subscribes the typed `Handle` under the handler's
+  stable name. The use case dispatches inside its
   transaction, and the Outbox writes one `outbox_records` row per handler in
   it, so the record commits exactly when the User does. The Relay runs each
   record after commit until its handler succeeds: at least once, retried
@@ -131,8 +132,8 @@ github.com/go-jimu/components/event/outbox` is the authority on both.
   lease does, so a hung publish costs one lease, then retries. An effect outside MySQL, such as a
   publish, deduplicates by `outbox.DeliveryFrom(ctx).Key()`; a MySQL write
   takes effect exactly once by calling `outbox.MarkDone` in its transaction.
-- **Best-effort** handlers, such as cache invalidation, subscribe to the
-  in-memory `event.Subscriber`. The Outbox hands them every committed event;
+- **Best-effort** handlers, such as cache invalidation, are bound to the
+  in-memory `event.Subscriber` with `event.Bind`. The Outbox hands them every committed event;
   they may lose it.
 
 A dispatch error means the events cannot be recorded, so registration rolls
@@ -244,15 +245,19 @@ OpenTelemetry (`internal/pkg/telemetry`) carries it as W3C trace context:
 - an RPC continues the caller's `traceparent`, or starts a trace, before the
   interceptor logs it (otelconnect);
 - a Domain Event handler continues the trace of the request that dispatched
-  the event: a best-effort one through the eventbus context factory, from
-  `inmem.SourceContext`, and a must-run one, however much later, from the
-  trace context the Outbox stores in its record (`outbox.WithPropagator`);
+  the event, under a span of its own (`telemetry.NewObserver`, named
+  `event.inmem.handle` or `event.outbox.handle`): a best-effort one from the
+  trace context the dispatcher captured at dispatch, and a must-run one,
+  however much later, from the trace context the Outbox stores in its record
+  (`telemetry.ObservePropagator` on both);
 - a publish writes `traceparent` into the record headers, and a consumer's
   handlers continue it (kotel, and contrib's `WithRecordContext`).
 
 The process logger adds `trace_id` and `span_id` to every record logged with
-a ctx that carries a span (`telemetry.LogAttrs`), so code only logs with the
-ctx of its work. Business code starts no spans of its own.
+a ctx that carries a span (contrib `observe/otel`'s `LogAttrs`), so code only
+logs with the ctx of its work. Business code starts no spans of its own: the
+runtimes start them. The Kafka consumer's spans come from kotel, so it gets no
+observer of its own.
 
 The SDK always creates trace and span IDs, so logs correlate without a
 tracing backend; spans are exported over OTLP/HTTP only when

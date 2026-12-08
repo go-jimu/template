@@ -15,6 +15,7 @@ import (
 	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/components/message"
 	jimukafka "github.com/go-jimu/contrib/message/kafka"
+	otelobs "github.com/go-jimu/contrib/observe/otel"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
 	"github.com/twmb/franz-go/pkg/kgo"
@@ -225,7 +226,7 @@ func tracingHooks(tracerProvider trace.TracerProvider, option Option) []kgo.Hook
 // continueRecordTrace makes a record's handlers continue the trace kotel
 // extracted from its headers onto record.Context.
 func continueRecordTrace(ctx context.Context, record *kgo.Record) context.Context {
-	return telemetry.ContinueTrace(ctx, record.Context)
+	return otelobs.ContinueTrace(ctx, record.Context)
 }
 
 func failurePolicy(name string) jimukafka.FailurePolicy {

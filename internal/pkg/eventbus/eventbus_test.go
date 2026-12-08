@@ -8,12 +8,16 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-jimu/components/event"
 	"github.com/go-jimu/components/event/inmem"
 	"github.com/go-jimu/components/logging"
+	"github.com/go-jimu/components/observe"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
+	"github.com/go-jimu/template/internal/pkg/telemetry"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
@@ -41,7 +45,7 @@ func TestDispatcherRejectsEventsAfterFxStop(t *testing.T) {
 			validConfig(),
 			slog.New(slog.NewTextHandler(io.Discard, nil)),
 		),
-		fx.Provide(eventbus.NewBestEffort),
+		fx.Provide(eventbus.NewBestEffort, observe.NopObserver),
 		fx.Invoke(func(lifecycle fx.Lifecycle, dispatcher *inmem.Dispatcher) {
 			lifecycle.Append(fx.StartStopHook(dispatcher.Start, dispatcher.Shutdown))
 		}),
@@ -64,7 +68,7 @@ func TestDispatcherDrainsAcceptedEventsDuringFxStop(t *testing.T) {
 			validConfig(),
 			slog.New(slog.NewTextHandler(io.Discard, nil)),
 		),
-		fx.Provide(eventbus.NewBestEffort),
+		fx.Provide(eventbus.NewBestEffort, observe.NopObserver),
 		fx.Invoke(func(lifecycle fx.Lifecycle, dispatcher *inmem.Dispatcher) {
 			lifecycle.Append(fx.StartStopHook(dispatcher.Start, dispatcher.Shutdown))
 		}),
@@ -107,6 +111,7 @@ func TestHandlerContextLoggerHasComponentOnly(t *testing.T) {
 	dispatcher, subscriber, err := eventbus.NewBestEffort(
 		validConfig(),
 		slog.New(slog.NewJSONHandler(&logs, nil)),
+		observe.NopObserver(),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -141,11 +146,15 @@ func (h *traceHandler) Handle(ctx context.Context, _ event.Event) {
 }
 
 // Intent: a Domain Event handler continues the trace of the request that
-// dispatched the event, so what it does and publishes stays on that trace.
+// dispatched the event, under a span of its own, so what it does and publishes
+// stays on that trace.
 func TestHandlerContinuesTheDispatchersTrace(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 	dispatcher, subscriber, err := eventbus.NewBestEffort(
 		validConfig(),
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		telemetry.NewObserver(provider),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -156,16 +165,39 @@ func TestHandlerContinuesTheDispatchersTrace(t *testing.T) {
 	}
 	startBestEffort(t, dispatcher)
 
-	requestCtx, span := sdktrace.NewTracerProvider().Tracer("test").Start(context.Background(), "request")
-	defer span.End()
+	requestCtx, request := provider.Tracer("test").Start(context.Background(), "request")
+	defer request.End()
 	if err = dispatcher.Dispatch(requestCtx, testEvent{}); err != nil {
 		t.Fatal(err)
 	}
 
 	got := <-handler.traced
-	if got.TraceID() != span.SpanContext().TraceID() {
-		t.Fatalf("handler trace = %s, want the dispatcher's %s", got.TraceID(), span.SpanContext().TraceID())
+	if got.TraceID() != request.SpanContext().TraceID() || got.SpanID() == request.SpanContext().SpanID() {
+		t.Fatalf("handler span = %s/%s, want a span of its own on the request's trace %s",
+			got.TraceID(), got.SpanID(), request.SpanContext().TraceID())
 	}
+	span := endedSpan(t, recorder, got.SpanID())
+	if span.Name() != "event.inmem.handle" || span.Parent().SpanID() != request.SpanContext().SpanID() {
+		t.Fatalf("handler span %q has parent %s, want event.inmem.handle under the request span %s",
+			span.Name(), span.Parent().SpanID(), request.SpanContext().SpanID())
+	}
+}
+
+// endedSpan waits for the span with id to end: the dispatcher ends a
+// handler's span after Handle returns.
+func endedSpan(t *testing.T, recorder *tracetest.SpanRecorder, id trace.SpanID) sdktrace.ReadOnlySpan {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, span := range recorder.Ended() {
+			if span.SpanContext().SpanID() == id {
+				return span
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("span %s did not end", id)
+	return nil
 }
 
 // startBestEffort starts dispatcher and shuts it down when the test ends.

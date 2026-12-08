@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/go-jimu/components/event"
 	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/components/message"
@@ -19,12 +18,12 @@ import (
 // UserCreatedHandler translates UserCreated into the UserRegisteredV1
 // Integration Message and publishes it through the provider-neutral port. It
 // is a must-run handler: the Outbox records UserCreated with the User, and the
-// Relay runs this handler until the message is published.
+// Relay runs this handler until the message is published. The User module
+// binds Handle to the Outbox under Name with outbox.Bind, which registers
+// UserCreated and hands Handle only that type.
 type UserCreatedHandler struct {
 	publisher message.Publisher
 }
-
-var _ outbox.Handler = (*UserCreatedHandler)(nil)
 
 // NewUserCreatedHandler creates the UserCreated Domain Event Handler.
 func NewUserCreatedHandler(
@@ -37,22 +36,12 @@ func NewUserCreatedHandler(
 // versions.
 func (*UserCreatedHandler) Name() string { return "user.publish-user-registered" }
 
-// Listening returns the one Domain Event kind owned by this handler.
-func (*UserCreatedHandler) Listening() []event.Kind {
-	return []event.Kind{domain.EventKindUserCreated}
-}
-
 // Handle publishes the UserRegisteredV1 message for one UserCreated. Delivery
 // is at least once, so the message ID is the Delivery key, the same on every
 // retry: consumers deduplicate by it. A returned error makes the Relay retry,
 // and the Relay logs it with the record and attempt.
-func (h *UserCreatedHandler) Handle(ctx context.Context, domainEvent event.Event) error {
+func (h *UserCreatedHandler) Handle(ctx context.Context, created domain.UserCreated) error {
 	startedAt := time.Now()
-	created, ok := domainEvent.(domain.UserCreated)
-	if !ok {
-		return oops.With("event_kind", string(domainEvent.Kind())).
-			Wrapf(outbox.ErrPermanent, "unexpected domain event payload %T", domainEvent)
-	}
 	delivery, ok := outbox.DeliveryFrom(ctx)
 	if !ok {
 		return oops.With("event_kind", string(created.Kind())).

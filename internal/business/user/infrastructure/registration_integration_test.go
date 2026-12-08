@@ -18,19 +18,30 @@ import (
 	"github.com/go-jimu/template/internal/business/user/domain"
 	"github.com/go-jimu/template/internal/pkg/database"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
+	"github.com/go-jimu/template/internal/pkg/telemetry"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 	"xorm.io/xorm"
 )
 
-type publishedMessages chan message.Message
+// publishedMessage is a message and the span context it was published under.
+type publishedMessage struct {
+	message message.Message
+	span    trace.SpanContext
+}
 
-func (p publishedMessages) Publish(_ context.Context, m message.Message) error {
-	p <- m
+type publishedMessages chan publishedMessage
+
+func (p publishedMessages) Publish(ctx context.Context, m message.Message) error {
+	p <- publishedMessage{message: m, span: trace.SpanContextFromContext(ctx)}
 	return nil
 }
 
 // Intent: registration commits the User and its outbox record together, the
 // Relay publishes UserRegisteredV1 under the record's stable message ID, and a
-// rolled back registration leaves neither.
+// rolled back registration leaves neither. The handler runs under a span of
+// its own on the registration's trace.
 func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	engine := newMySQLEngine(t)
 	db, err := jimuxorm.New(engine)
@@ -45,24 +56,23 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 			MinBackoff: "100ms", MaxBackoff: "1s", Retention: "24h",
 		},
 	}
-	bestEffort, _, err := eventbus.NewBestEffort(config, logger)
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	observer := telemetry.NewObserver(provider)
+	bestEffort, _, err := eventbus.NewBestEffort(config, logger, observer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = bestEffort.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	registry := outbox.NewRegistry()
-	if err = outbox.Register[domain.UserCreated](registry); err != nil {
-		t.Fatal(err)
-	}
-	relay, dispatcher, err := eventbus.NewOutbox(config, db, registry, bestEffort, logger)
+	relay, dispatcher, err := eventbus.NewOutbox(config, db, outbox.NewRegistry(), bestEffort, logger, observer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	published := make(publishedMessages, 1)
 	handler := eventhandler.NewUserCreatedHandler(published)
-	if err = relay.Subscribe(handler); err != nil {
+	if err = outbox.Bind(relay, handler.Name(), handler.Handle); err != nil {
 		t.Fatal(err)
 	}
 	transactor := database.NewTransactor(db)
@@ -80,19 +90,22 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	})
 
 	t.Run("committed registration is published once under the record ID", func(t *testing.T) {
-		created, err := app.CreateUser(ctx, application.CreateUser{
+		requestCtx, request := provider.Tracer("test").Start(ctx, "request")
+		created, err := app.CreateUser(requestCtx, application.CreateUser{
 			Name: "Outbox", Password: "current-pass", Email: "outbox@example.com",
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		var sent message.Message
+		request.End()
+		var got publishedMessage
 		select {
-		case sent = <-published:
+		case got = <-published:
 		case <-time.After(10 * time.Second):
 			t.Fatal("UserRegisteredV1 was not published")
 		}
+		sent := got.message
 		var recordID string
 		if _, err = engine.SQL("SELECT id FROM outbox_records WHERE handler = ?", handler.Name()).Get(&recordID); err != nil {
 			t.Fatal(err)
@@ -101,9 +114,17 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 			t.Fatalf("message ID/key = %q/%q, want %q/%q", sent.ID(), sent.Key(), recordID+"/0", created.ID)
 		}
 		waitForStatus(t, engine, recordID, outbox.StatusDone)
+		if got.span.TraceID() != request.SpanContext().TraceID() {
+			t.Fatalf("handler trace = %s, want the registration's %s", got.span.TraceID(), request.SpanContext().TraceID())
+		}
+		handled := endedSpan(t, recorder, got.span.SpanID())
+		if handled.Name() != "event.outbox.handle" || handled.Parent().SpanID() != request.SpanContext().SpanID() {
+			t.Fatalf("handler span %q has parent %s, want event.outbox.handle under the registration span %s",
+				handled.Name(), handled.Parent().SpanID(), request.SpanContext().SpanID())
+		}
 		select {
 		case again := <-published:
-			t.Fatalf("published again: %q", again.ID())
+			t.Fatalf("published again: %q", again.message.ID())
 		default:
 		}
 	})
@@ -155,4 +176,21 @@ func waitForStatus(t *testing.T, engine *xorm.Engine, recordID string, want outb
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// endedSpan waits for the span with id to end: the Relay ends a handler's
+// span after Handle returns.
+func endedSpan(t *testing.T, recorder *tracetest.SpanRecorder, id trace.SpanID) sdktrace.ReadOnlySpan {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, span := range recorder.Ended() {
+			if span.SpanContext().SpanID() == id {
+				return span
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("span %s did not end", id)
+	return nil
 }

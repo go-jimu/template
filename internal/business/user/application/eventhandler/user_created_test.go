@@ -112,15 +112,12 @@ func TestUserCreatedHandlerReturnsPublishFailure(t *testing.T) {
 	}
 }
 
-// Intent: an event the handler cannot run fails its record instead of
-// retrying forever.
+// Intent: an event run outside the Relay has no Delivery key to publish under,
+// so it fails its record instead of retrying forever.
 func TestUserCreatedHandlerRejectsPermanently(t *testing.T) {
 	handler := eventhandler.NewUserCreatedHandler(new(publisherSpy))
 
 	if err := handler.Handle(context.Background(), userCreated(time.Now())); !errors.Is(err, outbox.ErrPermanent) {
 		t.Fatalf("Handle() without a Delivery error = %v, want %v", err, outbox.ErrPermanent)
-	}
-	if err := handler.Handle(deliveryContext(context.Background(), 1), &domain.UserCreated{}); !errors.Is(err, outbox.ErrPermanent) {
-		t.Fatalf("Handle() of *UserCreated error = %v, want %v", err, outbox.ErrPermanent)
 	}
 }

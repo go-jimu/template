@@ -11,23 +11,18 @@ import (
 	"github.com/samber/oops"
 )
 
-// UserRegisteredSubscriber demonstrates a receiving-context Integration Message boundary.
+// UserRegisteredSubscriber demonstrates a receiving-context Integration Message
+// boundary. The Notification module binds Handle with message.Bind, which
+// registers the UserRegisteredV1 payload and hands Handle only that type.
 type UserRegisteredSubscriber struct {
 	application *application.Application
 }
-
-var _ message.Handler = (*UserRegisteredSubscriber)(nil)
 
 // NewUserRegisteredSubscriber creates the Notification Integration Message subscriber.
 func NewUserRegisteredSubscriber(
 	application *application.Application,
 ) *UserRegisteredSubscriber {
 	return &UserRegisteredSubscriber{application: application}
-}
-
-// Listening returns the stable published contract consumed by Notification.
-func (*UserRegisteredSubscriber) Listening() []message.Kind {
-	return []message.Kind{message.KindOf(&userintegrationv1.UserRegisteredV1{})}
 }
 
 // Handle validates the published payload before translating it into local work.
@@ -37,13 +32,8 @@ func (*UserRegisteredSubscriber) Listening() []message.Kind {
 func (s *UserRegisteredSubscriber) Handle(
 	ctx context.Context,
 	integrationMessage message.Message,
+	payload *userintegrationv1.UserRegisteredV1,
 ) error {
-	payload, ok := integrationMessage.Payload().(*userintegrationv1.UserRegisteredV1)
-	if !ok {
-		return oops.With("message_id", integrationMessage.ID()).
-			With("message_kind", string(integrationMessage.Kind())).
-			Wrapf(message.ErrPermanent, "unexpected integration message payload %T", integrationMessage.Payload())
-	}
 	if payload.GetUserId() == "" || payload.GetName() == "" || payload.GetEmail() == "" {
 		return oops.With("message_id", integrationMessage.ID()).
 			With("message_kind", string(integrationMessage.Kind())).

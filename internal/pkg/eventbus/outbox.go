@@ -1,7 +1,6 @@
 package eventbus
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -84,14 +83,15 @@ func (c OutboxConfig) parse() (outboxPolicy, error) {
 
 // NewOutbox creates the Outbox on the business database: the Domain Event
 // dispatcher of use cases, whose Relay pkg.Lifecycle runs. Bounded contexts
-// register their event types with the Registry and subscribe their must-run
-// handlers to the Outbox.
+// bind their must-run handlers to the Outbox, which registers their event
+// types with the Registry. observer gets a span for each handler run.
 func NewOutbox(
 	config Config,
 	db *jimuxorm.DB,
 	registry *outbox.Registry,
 	bestEffort *inmem.Dispatcher,
 	logger *slog.Logger,
+	observer observe.Observer,
 ) (*outbox.Outbox, event.Dispatcher, error) {
 	policy, err := config.Outbox.parse()
 	if err != nil {
@@ -119,21 +119,12 @@ func NewOutbox(
 		outbox.WithRetention(policy.retention),
 		outbox.WithBestEffort(bestEffort),
 		// A must-run handler continues the trace of the request that raised
-		// the event, however long after it runs.
-		outbox.WithPropagator(observe.NewPropagator(captureTrace, restoreTrace)),
+		// the event, however long after it runs, under a span of its own.
+		outbox.WithPropagator(telemetry.ObservePropagator),
+		outbox.WithObserver(observer),
 	)
 	if err != nil {
 		return nil, nil, err
 	}
 	return o, o, nil
-}
-
-// captureTrace and restoreTrace carry the W3C trace context in the record;
-// observe.Carrier is an OpenTelemetry TextMapCarrier.
-func captureTrace(ctx context.Context, carrier observe.Carrier) {
-	telemetry.Propagator.Inject(ctx, carrier)
-}
-
-func restoreTrace(ctx context.Context, carrier observe.Carrier) context.Context {
-	return telemetry.Propagator.Extract(ctx, carrier)
 }

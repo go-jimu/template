@@ -10,6 +10,7 @@ require (
 	github.com/go-jimu/components v1.0.2
 	github.com/go-jimu/contrib/event/outbox/xorm v1.0.1
 	github.com/go-jimu/contrib/message/kafka v1.0.0
+	github.com/go-jimu/contrib/observe/otel v1.0.0
 	github.com/go-jimu/contrib/transaction/xorm v1.0.0
 	github.com/go-playground/validator/v10 v10.30.3
 	github.com/go-sql-driver/mysql v1.11.0

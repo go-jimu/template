@@ -18,7 +18,7 @@ var healthProcedurePrefix = "/" + grpchealth.HealthV1ServiceName + "/"
 
 // Carrier gives every RPC the process logger in its ctx and writes its one
 // completion log, the access log of the service. The trace_id and span_id of
-// the RPC's span come from the logger's handler (telemetry.LogAttrs). "API
+// the RPC's span come from the logger's handler (observe/otel's LogAttrs). "API
 // logging" in docs/ddd/design.md states its attributes and levels, what
 // handlers log, and what no log may contain.
 type Carrier struct {

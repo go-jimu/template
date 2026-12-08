@@ -89,9 +89,12 @@ collaborate through Integration Messages.
   Message type for `message.Publisher` (`UserCreated` becomes
   `UserRegisteredV1`).
 - A handler whose effect must not be lost, such as a publication, is a
-  must-run `outbox.Handler`: the context's Fx module registers its event
-  types with `outbox.Register` and subscribes it to the Outbox. Any other is
-  a best-effort `event.Handler` on the `event.Subscriber`. "Consistency and
+  must-run handler: the context's Fx module binds its typed `Handle` to the
+  Outbox with `outbox.Bind`, which registers the event type and subscribes it
+  under the handler's stable name. Any other is a best-effort handler bound to
+  the `event.Subscriber` with `event.Bind`. A handler of a single type takes
+  that type and needs no type assertion; one that handles several kinds
+  implements `outbox.Handler` or `event.Handler` instead. "Consistency and
   reliability" in `docs/ddd/design.md` says how each kind runs.
 
 ### Transport
@@ -102,7 +105,9 @@ collaborate through Integration Messages.
 - A Connect handler delegates once (writes to the Application, reads to the
   query object) and translates errors to Connect codes in `error.go`.
 - A Message Subscriber delegates once to an Application method and returns
-  failures unlogged; the Kafka consumer logs them.
+  failures unlogged; the Kafka consumer logs them. Its `Handle` takes the
+  typed payload, and the context's Fx module binds it with `message.Bind`,
+  which registers the payload type and subscribes it.
 
 ### Infrastructure
 

@@ -16,6 +16,7 @@ import (
 var Module = fx.Module(
 	"internal.pkg",
 	fx.Provide(telemetry.NewTracerProvider),
+	fx.Provide(telemetry.NewObserver),
 	fx.Provide(connectrpc.NewServer),
 	fx.Provide(database.NewMySQLDriver),
 	fx.Provide(database.NewDB),

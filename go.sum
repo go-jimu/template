@@ -62,6 +62,8 @@ github.com/go-jimu/contrib/event/outbox/xorm v1.0.1 h1:NJd2ssfz8O5GNyr0MlTProiuC
 github.com/go-jimu/contrib/event/outbox/xorm v1.0.1/go.mod h1:HDumFlllYAgz2bsexzZfQR8lJA+u0MPVfVEvuuzGOC8=
 github.com/go-jimu/contrib/message/kafka v1.0.0 h1:aqO8AD4zJlu8w3KSLJ4hAcgA/uPkDkbMDuswzBwD3Cw=
 github.com/go-jimu/contrib/message/kafka v1.0.0/go.mod h1:Yv8b+BruZYJla+A4Y/Lsf7jV+9+P9HbCTaO8oTIV1WI=
+github.com/go-jimu/contrib/observe/otel v1.0.0 h1:YXF5aFzWVjNdcGJGa/n82glVq2OOtGSC/Tr2sFlh4QM=
+github.com/go-jimu/contrib/observe/otel v1.0.0/go.mod h1:fhPNWs4WkCe9u6lpVHHFMqSA+nc5midoI/SMYXv1Qb8=
 github.com/go-jimu/contrib/transaction/xorm v1.0.0 h1:qAR5/4AIgpW5maUAPA2yElzhO2eY8uihc/dHrVRz/b8=
 github.com/go-jimu/contrib/transaction/xorm v1.0.0/go.mod h1:vFDD1F4cjGGQbCdzDhG1gsy7Lgr0RxjtD1Pp5umMi44=
 github.com/go-logr/logr v1.2.2/go.mod h1:jdQByPbusPIv2/zmleS9BjJVeZ6kBagPoEUsqbVz/1A=

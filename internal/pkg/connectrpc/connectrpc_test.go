@@ -15,8 +15,8 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/grpchealth/v2"
 	"github.com/go-jimu/components/logging"
+	otelobs "github.com/go-jimu/contrib/observe/otel"
 	sharedconnectrpc "github.com/go-jimu/template/internal/pkg/connectrpc"
-	"github.com/go-jimu/template/internal/pkg/telemetry"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/fx"
@@ -201,7 +201,7 @@ func (b *syncBuffer) String() string {
 func TestServerRunsTheSharedInterceptor(t *testing.T) {
 	var logs syncBuffer
 	logger := slog.New(logging.NewHandler(slog.NewJSONHandler(&logs, nil),
-		logging.WithHandleFunc(telemetry.LogAttrs)))
+		logging.WithHandleFunc(otelobs.LogAttrs)))
 	out, err := sharedconnectrpc.NewServer(nil, sharedconnectrpc.Option{Addr: "127.0.0.1:0"},
 		logger, sdktrace.NewTracerProvider())
 	if err != nil {

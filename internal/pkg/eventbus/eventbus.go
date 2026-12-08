@@ -13,6 +13,7 @@ import (
 	"github.com/go-jimu/components/event"
 	"github.com/go-jimu/components/event/inmem"
 	"github.com/go-jimu/components/logging"
+	"github.com/go-jimu/components/observe"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
 )
@@ -47,10 +48,12 @@ func (c Config) Validate() error {
 
 // NewBestEffort creates the in-memory dispatcher of best-effort handlers:
 // handlers whose effects may be lost, such as cache invalidation. It receives
-// every Domain Event of a committed transaction from the Outbox.
+// every Domain Event of a committed transaction from the Outbox. observer
+// gets a span for each handler run.
 func NewBestEffort(
 	config Config,
 	logger *slog.Logger,
+	observer observe.Observer,
 ) (*inmem.Dispatcher, event.Subscriber, error) {
 	if err := config.Validate(); err != nil {
 		return nil, nil, err
@@ -68,13 +71,13 @@ func NewBestEffort(
 		inmem.WithBufferSize(config.BufferSize),
 		inmem.WithWorkers(config.Workers),
 		inmem.WithHandlerTimeout(handlerTimeout),
-		// Handlers log through this logger and name the event themselves, and
-		// continue the trace of the Dispatch caller, so a handler, and what it
-		// publishes, stays on the trace of the request that raised the event.
+		// Handlers continue the trace of the Dispatch caller, so a handler, and
+		// what it publishes, stays on the trace of the request that raised the
+		// event, under a span of its own.
+		inmem.WithPropagator(telemetry.ObservePropagator),
+		inmem.WithObserver(observer),
+		// Handlers log through this logger and name the event themselves.
 		inmem.WithContextFactory(func(ctx context.Context, _ event.Event) context.Context {
-			if source, ok := inmem.SourceContext(ctx); ok {
-				ctx = telemetry.ContinueTrace(ctx, source)
-			}
 			return logging.NewContext(ctx, eventLogger)
 		}),
 	)

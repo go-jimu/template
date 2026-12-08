@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-jimu/components/config/loader"
 	"github.com/go-jimu/components/logging"
+	otelobs "github.com/go-jimu/contrib/observe/otel"
 	"github.com/go-jimu/template/internal/business/notification"
 	"github.com/go-jimu/template/internal/business/user"
 	"github.com/go-jimu/template/internal/pkg"
@@ -14,7 +15,6 @@ import (
 	"github.com/go-jimu/template/internal/pkg/database"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
 	"github.com/go-jimu/template/internal/pkg/messagebus"
-	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
 	"go.uber.org/fx"
 )
@@ -49,7 +49,7 @@ func application(option Option) fx.Option {
 
 func main() {
 	// Every log written with the ctx of traced work names its trace and span.
-	logging.Apply(logging.WithHandleFunc(telemetry.LogAttrs))
+	logging.Apply(logging.WithHandleFunc(otelobs.LogAttrs))
 	var option Option
 	if err := loader.Load(
 		&option,
