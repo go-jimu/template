@@ -13,6 +13,7 @@ import (
 	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/components/message"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/user/application"
 	"github.com/go-jimu/template/internal/business/user/application/eventhandler"
 	"github.com/go-jimu/template/internal/business/user/domain"
@@ -176,6 +177,35 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		// One record per must-run handler, publication and count.
 		if records != 2 {
 			t.Fatalf("outbox records = %d, want only the committed registration's 2", records)
+		}
+	})
+
+	t.Run("committed password change is published", func(t *testing.T) {
+		created, err := app.CreateUser(ctx, application.CreateUser{
+			Name: "Changer", Password: "current-pass", Email: "changer@example.com",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-published: // UserRegisteredV1 of the new User
+		case <-time.After(10 * time.Second):
+			t.Fatal("UserRegisteredV1 was not published")
+		}
+		if err = app.ChangePassword(ctx, application.ChangePassword{
+			UserID: created.ID, CurrentPassword: "current-pass", NewPassword: "next-pass-1",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var got publishedMessage
+		select {
+		case got = <-published:
+		case <-time.After(10 * time.Second):
+			t.Fatal("PasswordChangedV1 was not published")
+		}
+		payload, ok := got.message.Payload().(*userintegrationv1.PasswordChangedV1)
+		if !ok || payload.GetUserId() != created.ID || got.message.Key() != created.ID {
+			t.Fatalf("published %T %v with key %q, want PasswordChangedV1 of %s", got.message.Payload(), got.message.Payload(), got.message.Key(), created.ID)
 		}
 	})
 }

@@ -52,8 +52,16 @@ func TestChangePasswordProtectsCurrentCredential(t *testing.T) {
 	if err = user.ChangePassword("wrong-pass", "replacement-pass"); !errors.Is(err, domain.ErrPasswordMismatch) {
 		t.Fatalf("wrong current password error = %v", err)
 	}
+	if events := user.Events.Drain(); len(events) != 0 {
+		t.Fatalf("rejected change recorded %v, want no event", events)
+	}
 	if err = user.ChangePassword("current-pass", "replacement-pass"); err != nil {
 		t.Fatal(err)
+	}
+	events := user.Events.Drain()
+	changed, ok := events[0].(domain.PasswordChanged)
+	if len(events) != 1 || !ok || changed.UserID != user.ID || changed.OccurredAt.IsZero() {
+		t.Fatalf("change recorded %v, want one PasswordChanged of %s", events, user.ID)
 	}
 	if err = user.ChangePassword("replacement-pass", "third-password"); err != nil {
 		t.Fatalf("new credential was not installed: %v", err)

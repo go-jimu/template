@@ -13,6 +13,7 @@ broker choices belong in [design.md](design.md).
 | Credential | The secret used to prove control of a User identity. |
 | User Created | The internal User-context fact recorded after registration. |
 | User Registered | The stable fact published for other contexts after a User was created. |
+| Password Changed | The fact that a User replaced their credential, recorded internally and published for other contexts, such as for a security notice. It never carries the credential. |
 | Welcome Notification | The Notification context's reaction to a registered User. |
 
 `UserCreated` and `UserRegisteredV1` are not interchangeable. The first uses
@@ -47,7 +48,9 @@ systems or from database columns.
 
 A password change targets one existing User. The current password must match
 the stored credential and the replacement password must contain between 8 and
-72 bytes. A rejected change leaves the credential unchanged.
+72 bytes. A rejected change leaves the credential unchanged. A successful
+change records the `PasswordChanged` fact, which the User context publishes as
+`PasswordChangedV1`.
 
 ### Invariants
 

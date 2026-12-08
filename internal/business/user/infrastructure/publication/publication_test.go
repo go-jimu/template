@@ -45,3 +45,19 @@ func TestUserRegisteredIsAFunctionOfTheEvent(t *testing.T) {
 		t.Fatalf("translations differ: %+v and %+v", first, second)
 	}
 }
+
+// Intent: PasswordChanged reaches the published contract as the fact alone,
+// keyed by the User, at the time of the change.
+func TestPasswordChangedTranslatesPasswordChanged(t *testing.T) {
+	occurredAt := time.Date(2026, 7, 10, 10, 0, 0, 0, time.UTC)
+
+	out := publication.PasswordChanged(domain.PasswordChanged{UserID: "user-1", OccurredAt: occurredAt})
+
+	want := &userintegrationv1.PasswordChangedV1{UserId: "user-1", OccurredAt: timestamppb.New(occurredAt)}
+	if !proto.Equal(out.Payload, want) {
+		t.Fatalf("payload = %v, want %v", out.Payload, want)
+	}
+	if out.Key != "user-1" || !out.OccurredAt.Equal(occurredAt) {
+		t.Fatalf("key/occurred at = %q/%v, want user-1/%v", out.Key, out.OccurredAt, occurredAt)
+	}
+}

@@ -164,8 +164,9 @@ Create the schema:
 cat migrations/*.sql | mysql -u root -p jimu
 ~~~
 
-Ensure Kafka is reachable at `localhost:9092` and create the
-`user.integration.v1.UserRegisteredV1` topic, or override the broker through
+Ensure Kafka is reachable at `localhost:9092` and create the topics, one per
+published message, named after its kind: `user.integration.v1.UserRegisteredV1`
+and `user.integration.v1.PasswordChangedV1`. Override the broker through
 `KAFKA_BROKER`.
 
 Start the server and invoke the example client:

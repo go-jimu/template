@@ -62,7 +62,8 @@ func NewUser(name, password, email string) (*User, error) {
 	return user, nil
 }
 
-// ChangePassword verifies the current password before replacing it.
+// ChangePassword verifies the current password before replacing it, and
+// records PasswordChanged.
 func (u *User) ChangePassword(currentPassword, newPassword string) error {
 	if err := bcrypt.CompareHashAndPassword(u.HashedPassword, []byte(currentPassword)); err != nil {
 		return ErrPasswordMismatch
@@ -76,6 +77,7 @@ func (u *User) ChangePassword(currentPassword, newPassword string) error {
 		return oops.Wrap(err)
 	}
 	u.HashedPassword = hashedPassword
+	u.Events.Add(PasswordChanged{UserID: u.ID, OccurredAt: time.Now().UTC()})
 	return nil
 }
 

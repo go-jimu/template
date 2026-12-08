@@ -15,6 +15,8 @@
 package publication
 
 import (
+	"errors"
+
 	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/components/event/outbox/publish"
 	"github.com/go-jimu/components/message"
@@ -22,6 +24,11 @@ import (
 	"github.com/go-jimu/template/internal/business/user/domain"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+// PasswordChangedHandler names the must-run handler that publishes
+// PasswordChangedV1. It keys the handler's outbox records, so it stays the
+// same across versions.
+const PasswordChangedHandler = "user.publish-password-changed"
 
 // UserRegisteredHandler names the must-run handler that publishes
 // UserRegisteredV1. It keys the handler's outbox records, so it stays the same
@@ -31,7 +38,10 @@ const UserRegisteredHandler = "user.publish-user-registered"
 // Bind registers every Integration Message the User context publishes, one
 // line each, on the Outbox's Relay, which publishes them through publisher.
 func Bind(relay *outbox.Outbox, publisher message.Publisher) error {
-	return publish.Bind(relay, UserRegisteredHandler, publisher, UserRegistered)
+	return errors.Join(
+		publish.Bind(relay, UserRegisteredHandler, publisher, UserRegistered),
+		publish.Bind(relay, PasswordChangedHandler, publisher, PasswordChanged),
+	)
 }
 
 // UserRegistered translates UserCreated into UserRegisteredV1, keyed by the
@@ -46,5 +56,18 @@ func UserRegistered(created domain.UserCreated) publish.Outgoing {
 		},
 		Key:        created.UserID,
 		OccurredAt: created.OccurredAt,
+	}
+}
+
+// PasswordChanged translates PasswordChanged into PasswordChangedV1, keyed by
+// the User so one User's messages keep their order.
+func PasswordChanged(changed domain.PasswordChanged) publish.Outgoing {
+	return publish.Outgoing{
+		Payload: &userintegrationv1.PasswordChangedV1{
+			UserId:     changed.UserID,
+			OccurredAt: timestamppb.New(changed.OccurredAt),
+		},
+		Key:        changed.UserID,
+		OccurredAt: changed.OccurredAt,
 	}
 }

@@ -98,20 +98,22 @@ outer error log for an RPC request, unary or streaming.
 
 ## Domain Events and Integration Messages
 
-`UserCreated` is a User Domain Event, recorded by the Aggregate and
-dispatched in the registration's transaction (see "Consistency and
-reliability"). The Outbox stores it as JSON until its handler succeeds, so its
-JSON field names are a stored contract.
+`UserCreated` and `PasswordChanged` are User Domain Events, recorded by the
+Aggregate and dispatched in their use case's transaction (see "Consistency
+and reliability"). The Outbox stores them as JSON until their handlers
+succeed, so their JSON field names are a stored contract.
 
 `publication.UserRegistered` in `infrastructure/publication` translates
-`UserCreated` into the generated `UserRegisteredV1` published contract. It is
+`UserCreated` into the generated `UserRegisteredV1` published contract, and
+`publication.PasswordChanged` translates `PasswordChanged` into
+`PasswordChangedV1`, the fact alone, without any credential. Each is
 a plain function of the event, with no business decision, so it lives with
 the other outbound adapters, and Application imports neither the contract nor
 the message runtime. `publication.Bind`, which the User module invokes, binds
-it with `publish.Bind`, which makes it a must-run handler: the Relay runs it on the stored event and publishes
-through the provider-neutral `message.Publisher` until it succeeds, with the
-outbox Delivery key as the message ID, the same on every retry of one
-registration. Publication runs only this way, so a consumer always
+each with `publish.Bind`, which makes it a must-run handler: the Relay runs it
+on the stored event and publishes through the provider-neutral
+`message.Publisher` until it succeeds, with the outbox Delivery key as the
+message ID, the same on every retry of one event. Publication runs only this way, so a consumer always
 deduplicates by message ID (`go doc
 github.com/go-jimu/components/event/outbox/publish`).
 
@@ -132,11 +134,12 @@ log.
 ## Consistency and reliability
 
 One write use case changes one User Aggregate. A use case that raises Domain
-Events, such as `CreateUser`, runs in `Within` of the `transaction.Transactor`;
-Repositories take their session from `jimuxorm.DB.Session(ctx)`, so they write
-in that transaction. `ChangePassword` raises none and saves directly, guarded
-by the optimistic lock; once it raises an event it moves into `Within`, since
-the Outbox rejects a dispatch outside a transaction.
+Events, `CreateUser` and `ChangePassword`, runs in `Within` of the
+`transaction.Transactor`; Repositories take their session from
+`jimuxorm.DB.Session(ctx)`, so they write in that transaction, and the Outbox
+rejects a dispatch outside one. `ChangePassword` loads, changes, and saves the
+User and dispatches `PasswordChanged` in one transaction, guarded by the
+optimistic lock.
 
 Domain Event handlers come in two kinds; `go doc
 github.com/go-jimu/components/event/outbox` is the authority on both.
