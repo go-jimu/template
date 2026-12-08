@@ -8,13 +8,15 @@ import (
 	"os"
 	"time"
 
-	"github.com/go-jimu/components/ddd/event"
-	"github.com/go-jimu/components/ddd/event/outbox"
+	"github.com/go-jimu/components/event"
+	"github.com/go-jimu/components/event/inmem"
+	"github.com/go-jimu/components/event/outbox"
+	"github.com/go-jimu/components/observe"
+	"github.com/go-jimu/components/retry"
 	outboxxorm "github.com/go-jimu/contrib/event/outbox/xorm"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
-	"go.opentelemetry.io/otel/propagation"
 )
 
 // OutboxConfig contains the Outbox's Relay policy. Durations use Go syntax.
@@ -88,7 +90,7 @@ func NewOutbox(
 	config Config,
 	db *jimuxorm.DB,
 	registry *outbox.Registry,
-	bestEffort *event.InMemoryDispatcher,
+	bestEffort *inmem.Dispatcher,
 	logger *slog.Logger,
 ) (*outbox.Outbox, event.Dispatcher, error) {
 	policy, err := config.Outbox.parse()
@@ -110,12 +112,15 @@ func NewOutbox(
 		outbox.WithPollInterval(policy.pollInterval),
 		outbox.WithWorkers(config.Outbox.Workers),
 		outbox.WithBatchSize(config.Outbox.BatchSize),
-		outbox.WithBackoff(policy.minBackoff, policy.maxBackoff),
+		outbox.WithBackoff(retry.Exponential(retry.ExponentialConfig{
+			Min: policy.minBackoff,
+			Max: policy.maxBackoff,
+		})),
 		outbox.WithRetention(policy.retention),
 		outbox.WithBestEffort(bestEffort),
 		// A must-run handler continues the trace of the request that raised
 		// the event, however long after it runs.
-		outbox.WithTrace(captureTrace, restoreTrace),
+		outbox.WithPropagator(observe.NewPropagator(captureTrace, restoreTrace)),
 	)
 	if err != nil {
 		return nil, nil, err
@@ -123,12 +128,12 @@ func NewOutbox(
 	return o, o, nil
 }
 
-func captureTrace(ctx context.Context) map[string]string {
-	carrier := propagation.MapCarrier{}
+// captureTrace and restoreTrace carry the W3C trace context in the record;
+// observe.Carrier is an OpenTelemetry TextMapCarrier.
+func captureTrace(ctx context.Context, carrier observe.Carrier) {
 	telemetry.Propagator.Inject(ctx, carrier)
-	return carrier
 }
 
-func restoreTrace(ctx context.Context, carrier map[string]string) context.Context {
-	return telemetry.Propagator.Extract(ctx, propagation.MapCarrier(carrier))
+func restoreTrace(ctx context.Context, carrier observe.Carrier) context.Context {
+	return telemetry.Propagator.Extract(ctx, carrier)
 }

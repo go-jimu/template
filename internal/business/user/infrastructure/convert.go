@@ -1,7 +1,7 @@
 package infrastructure
 
 import (
-	"github.com/go-jimu/components/ddd/event"
+	"github.com/go-jimu/components/event"
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/domain"
 	"github.com/samber/oops"

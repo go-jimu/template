@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/template/internal/business/notification/application"
 )
 
 func TestSendWelcomeNotificationLogsObservableBehavior(t *testing.T) {
 	var logs bytes.Buffer
-	ctx := sloghelper.NewContext(
+	ctx := logging.NewContext(
 		context.Background(),
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 	)

@@ -127,10 +127,10 @@ collaborate through Integration Messages.
   `oops.Wrap(err)` when there are none). Outer layers return it as is unless
   they own a new field.
 - Print an error once at its outermost execution boundary, through
-  `sloghelper.Error(err)`; "Error propagation and logging" in
+  `logging.Error(err)`; "Error propagation and logging" in
   `docs/ddd/design.md` names each boundary and its levels.
 - Attribute names, `elapsed_ms`, and levels follow
-  `go doc github.com/go-jimu/components/sloghelper`. Every runtime component
+  `go doc github.com/go-jimu/components/logging`. Every runtime component
   gets the process logger.
 - An RPC needs no logging code: the interceptor writes its access log. Log
   through the ctx logger with the work's ctx, and never log payloads,
@@ -144,7 +144,7 @@ collaborate through Integration Messages.
   assertions.
 - A Domain Event a must-run handler listens to has `json` tags: the Outbox
   stores it, so evolve it compatibly ("Events" in `go doc
-  github.com/go-jimu/components/ddd/event/outbox`).
+  github.com/go-jimu/components/event/outbox`).
 - A migration starts with a comment stating its intent, its compatibility with
   running code, and how to reverse it. Applied migrations are immutable; a
   change is the next number.

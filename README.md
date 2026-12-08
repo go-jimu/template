@@ -39,7 +39,7 @@ tactical choices. Code and tests show how those decisions are implemented.
   consumer, Outbox and Domain Event drain, then shared clients.
 - Keyset pagination over UUIDv7 IDs with an opaque page token.
 - `oops` error propagation and one outer error log through
-  `sloghelper.Error`.
+  `logging.Error`.
 - Automated import-boundary checks plus behavior tests at each layer.
 
 ## Project layout
@@ -259,7 +259,7 @@ token, full DSN, request payload, or personal data; "API logging" in
 - Outer layers return it as is unless they own a new field.
 - Domain errors retain `errors.Is` identity.
 - Only the outer execution boundary prints the error, always through
-  `sloghelper.Error(err)`.
+  `logging.Error(err)`.
 
 Completion records come from the runtime: the ConnectRPC interceptor logs each
 request (Info, or for a failure Info/Warn/Error by whether the client, a
@@ -268,7 +268,7 @@ transient failure, or a server fault caused it) and the message runtime logs eac
 consumer, which logs a retry at Warn and a dropped message at Error. Domain
 Event Handlers log terminal failures because their handler contract has no
 error return. Attribute names and levels follow the conventions in
-`go doc github.com/go-jimu/components/sloghelper`.
+`go doc github.com/go-jimu/components/logging`.
 
 ## Protocol generation
 

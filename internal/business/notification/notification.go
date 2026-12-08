@@ -2,7 +2,7 @@
 package notification
 
 import (
-	"github.com/go-jimu/components/ddd/message"
+	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/notification/application"
 	"github.com/go-jimu/template/internal/business/notification/transport/messagesubscriber"

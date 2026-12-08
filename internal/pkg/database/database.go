@@ -80,7 +80,8 @@ func (o Option) DSN() string {
 	cfg.DBName = o.Database
 	cfg.ParseTime = true
 	cfg.Loc = time.UTC
-	cfg.Params = map[string]string{"charset": "utf8mb4"}
+	// Charset only records the connection charset; it cannot fail.
+	_ = cfg.Apply(mysql.Charset("utf8mb4", ""))
 	return cfg.FormatDSN()
 }
 

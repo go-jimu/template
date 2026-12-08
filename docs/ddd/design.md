@@ -119,7 +119,7 @@ by the optimistic lock; once it raises an event it moves into `Within`, since
 the Outbox rejects a dispatch outside a transaction.
 
 Domain Event handlers come in two kinds; `go doc
-github.com/go-jimu/components/ddd/event/outbox` is the authority on both.
+github.com/go-jimu/components/event/outbox` is the authority on both.
 
 - **Must-run** handlers, whose effect must not be lost, implement
   `outbox.Handler` and subscribe to the Outbox; their event types are
@@ -171,7 +171,7 @@ return it as is unless they own a new field.
 
 Returning Domain, Application, Infrastructure, and Transport code does not
 print the same error repeatedly. The outer execution boundary prints it once
-with `sloghelper.Error(err)`:
+with `logging.Error(err)`:
 
 - the ConnectRPC interceptor owns RPC failures, at Info when the client caused
   them, Warn when transient, and Error for a server fault;
@@ -204,7 +204,7 @@ requests.
 | `outcome` | `success` or `failed` |
 | `connect_code` | `ok`, or the Connect code sent to the client |
 | `elapsed_ms` | duration in milliseconds |
-| `error` | failures only: the cause behind the Connect error, through `sloghelper.Error`, with its oops context and stack; never the message sent to the client alone |
+| `error` | failures only: the cause behind the Connect error, through `logging.Error`, with its oops context and stack; never the message sent to the client alone |
 
 Its level follows what the outcome means for the service:
 
@@ -215,18 +215,18 @@ Its level follows what the outcome means for the service:
 | transient: `deadline_exceeded`, `resource_exhausted`, `unavailable` | Warn |
 | server fault: any other code, including a recovered panic (`internal`) | Error |
 
-Success is Info, above sloghelper's Debug for success, on purpose: the access
+Success is Info, above the go-jimu components' Debug for success, on purpose: the access
 log is the record of traffic that production keeps. Error alerts therefore
 mean server faults, never client mistakes.
 
 **What handlers log.** Transport, Application, and the layers below do not log
 a request's start or completion, nor an error they return: the access log
 records both. A handler may log a fact the outcome does not show, through
-`sloghelper.FromContext(ctx)` and a `...Context(ctx, ...)` or `LogAttrs` call
+`logging.FromContext(ctx)` and a `...Context(ctx, ...)` or `LogAttrs` call
 with the request's ctx, so the record names the request: Debug for a
 diagnostic, Info for a business decision worth keeping. A suppressed error is
 logged where it is suppressed (see "Error propagation and logging").
-Attribute names follow `go doc github.com/go-jimu/components/sloghelper`.
+Attribute names follow `go doc github.com/go-jimu/components/logging`.
 
 **What no log contains.** These never appear in a log attribute, nor in the
 oops context of an error (`oops.With(...)`), which the access log prints:
@@ -245,8 +245,8 @@ OpenTelemetry (`internal/pkg/telemetry`) carries it as W3C trace context:
   interceptor logs it (otelconnect);
 - a Domain Event handler continues the trace of the request that dispatched
   the event: a best-effort one through the eventbus context factory, from
-  `event.SourceContext`, and a must-run one, however much later, from the
-  trace context the Outbox stores in its record (`outbox.WithTrace`);
+  `inmem.SourceContext`, and a must-run one, however much later, from the
+  trace context the Outbox stores in its record (`outbox.WithPropagator`);
 - a publish writes `traceparent` into the record headers, and a consumer's
   handlers continue it (kotel, and contrib's `WithRecordContext`).
 
@@ -279,9 +279,13 @@ execution reaches its end: committed or rolled back, acknowledged or left
 for redelivery. Running work keeps a ctx that shutdown does not cancel and
 is bounded by its own timeout; only the end of the stop budget abandons it.
 `pkg.Lifecycle` is listed after every bounded-context module and registers
-the Outbox's Relay, the Kafka consumer, and the ConnectRPC server, in that
-order. The Relay starts first, so the records of the first requests are
-handed to it at commit. Fx stops hooks in reverse, so shutdown runs:
+the best-effort dispatcher, the Outbox's Relay, the Kafka consumer, and the
+ConnectRPC server, in that order. The dispatcher and the Relay start first,
+so the events and records of the first requests are handed to them at commit.
+The Relay and the consumer are `lifecycle.Runner`s that `lifecycle.Adapt`
+turns into Fx hooks: the consumer's start returns once it reached a broker,
+and either one stopping on its own shuts the process down. Fx stops hooks in
+reverse, so shutdown runs:
 
 1. Entry points stop taking work and finish what is running. The server
    reports `NOT_SERVING` for readiness, keeps serving for
@@ -291,15 +295,17 @@ handed to it at commit. Fx stops hooks in reverse, so shutdown runs:
    worker or scheduler added later belongs to this layer. Entry points do not
    hand work to each other in-process: Integration Messages go to the broker
    and tasks to their queue.
-2. The Outbox closes. Every entry point above runs use cases that dispatch
-   to it, so it closes last: it rejects further dispatches, waits for the
-   Relay's running records, then closes the best-effort dispatcher, which
-   keeps handling committed events, follow-ups included, until it is idle. A
-   record the Relay does not finish stays in MySQL for the next instance, so
-   only best-effort handlers lose work when time runs out; the dispatcher
-   logs each dropped event at Error with its kind and key. The other steps
-   fall back on retries, redelivery, or a requeue.
-3. The process exits. The Kafka client closes after the Outbox, because it
+2. The Relay shuts down. Every entry point above runs use cases that dispatch
+   to the Outbox, so it stops after them: it takes no new records and waits
+   for its running ones. A dispatch after it still records its events,
+   unleased, for the next instance, and a record the Relay does not finish
+   stays in MySQL for the next instance as well.
+3. The best-effort dispatcher shuts down after the Relay: it keeps handling
+   committed events, follow-ups included, until it is idle. Only best-effort
+   handlers lose work when time runs out; the dispatcher logs each dropped
+   event at Error with its kind and key. The other steps fall back on
+   retries, redelivery, or a requeue.
+4. The process exits. The Kafka client closes after the Relay, because it
    leaves the consumer group and must-run handlers publish through it. The TracerProvider shuts down last, flushing the spans of everything
    above: the server and the Kafka client take it as a dependency, so it is
    built before them and stopped after them. Connection pools, such as
@@ -329,7 +335,9 @@ both.
   shape. Integration tests (`make integration`) apply `migrations/` to MySQL in
   Docker and cover the repository, keyset paging, the list query plan, and
   registration through the Outbox: User and record commit or roll back
-  together, and the Relay publishes under the record's message ID.
+  together, and the Relay publishes under the record's message ID. They also
+  check that the migrated `outbox_records` matches contrib's
+  `Store.Schema`.
 - Runtime tests cover option validation, request logging, start/stop
   behavior, and the Fx graph built from the shipped defaults, without
   requiring real MySQL or Kafka.

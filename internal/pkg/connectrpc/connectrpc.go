@@ -25,7 +25,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/grpchealth/v2"
 	"connectrpc.com/otelconnect"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
 	"go.opentelemetry.io/otel/trace"
@@ -240,9 +240,9 @@ func (s *server) serve() {
 	if err == nil || errors.Is(err, http.ErrServerClosed) {
 		return
 	}
-	s.logger.Error("ConnectRPC server stopped unexpectedly", sloghelper.Error(oops.Wrap(err)))
+	s.logger.Error("ConnectRPC server stopped unexpectedly", logging.Error(oops.Wrap(err)))
 	if shutdownErr := s.shutdowner.Shutdown(fx.ExitCode(1)); shutdownErr != nil {
-		s.logger.Error("failed to request process shutdown", sloghelper.Error(oops.Wrap(shutdownErr)))
+		s.logger.Error("failed to request process shutdown", logging.Error(oops.Wrap(shutdownErr)))
 	}
 }
 

@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/go-jimu/components/ddd/event"
-	"github.com/go-jimu/components/ddd/event/outbox"
-	"github.com/go-jimu/components/ddd/message"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/event"
+	"github.com/go-jimu/components/event/outbox"
+	"github.com/go-jimu/components/logging"
+	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/user/domain"
 	"github.com/samber/oops"
@@ -83,7 +83,7 @@ func (h *UserCreatedHandler) Handle(ctx context.Context, domainEvent event.Event
 			With("message_id", integrationMessage.ID()).
 			Wrap(err)
 	}
-	sloghelper.FromContext(ctx).DebugContext(
+	logging.FromContext(ctx).DebugContext(
 		ctx,
 		"integration message published",
 		slog.String("operation", "user.event.user_created"),

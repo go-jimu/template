@@ -68,7 +68,7 @@ func exporting() bool {
 		os.Getenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT") != ""
 }
 
-// LogAttrs is a sloghelper.HandleFunc that adds the trace_id and span_id of
+// LogAttrs is a logging.HandleFunc that adds the trace_id and span_id of
 // the span in ctx to every record logged with that ctx.
 func LogAttrs(ctx context.Context, record *slog.Record) {
 	span := trace.SpanContextFromContext(ctx)

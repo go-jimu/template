@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-jimu/components/ddd/event"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/event"
+	"github.com/go-jimu/components/event/inmem"
+	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
@@ -33,7 +34,7 @@ func (h *testHandler) Handle(context.Context, event.Event) {
 }
 
 func TestDispatcherRejectsEventsAfterFxStop(t *testing.T) {
-	var dispatcher *event.InMemoryDispatcher
+	var dispatcher *inmem.Dispatcher
 	app := fxtest.New(
 		t,
 		fx.Supply(
@@ -41,8 +42,8 @@ func TestDispatcherRejectsEventsAfterFxStop(t *testing.T) {
 			slog.New(slog.NewTextHandler(io.Discard, nil)),
 		),
 		fx.Provide(eventbus.NewBestEffort),
-		fx.Invoke(func(lifecycle fx.Lifecycle, dispatcher *event.InMemoryDispatcher) {
-			lifecycle.Append(fx.StopHook(dispatcher.Close))
+		fx.Invoke(func(lifecycle fx.Lifecycle, dispatcher *inmem.Dispatcher) {
+			lifecycle.Append(fx.StartStopHook(dispatcher.Start, dispatcher.Shutdown))
 		}),
 		fx.Populate(&dispatcher),
 	)
@@ -55,7 +56,7 @@ func TestDispatcherRejectsEventsAfterFxStop(t *testing.T) {
 }
 
 func TestDispatcherDrainsAcceptedEventsDuringFxStop(t *testing.T) {
-	var dispatcher *event.InMemoryDispatcher
+	var dispatcher *inmem.Dispatcher
 	var subscriber event.Subscriber
 	app := fxtest.New(
 		t,
@@ -64,13 +65,15 @@ func TestDispatcherDrainsAcceptedEventsDuringFxStop(t *testing.T) {
 			slog.New(slog.NewTextHandler(io.Discard, nil)),
 		),
 		fx.Provide(eventbus.NewBestEffort),
-		fx.Invoke(func(lifecycle fx.Lifecycle, dispatcher *event.InMemoryDispatcher) {
-			lifecycle.Append(fx.StopHook(dispatcher.Close))
+		fx.Invoke(func(lifecycle fx.Lifecycle, dispatcher *inmem.Dispatcher) {
+			lifecycle.Append(fx.StartStopHook(dispatcher.Start, dispatcher.Shutdown))
 		}),
 		fx.Populate(&dispatcher, &subscriber),
 	)
 	handler := &testHandler{handled: make(chan struct{}, 1)}
-	subscriber.Subscribe(handler)
+	if err := subscriber.Subscribe(handler); err != nil {
+		t.Fatal(err)
+	}
 	app.RequireStart()
 	if err := dispatcher.Dispatch(context.Background(), testEvent{}); err != nil {
 		t.Fatal(err)
@@ -93,7 +96,7 @@ func (*loggingHandler) Listening() []event.Kind { return []event.Kind{"test.even
 // Handle logs the way the template's handlers do: through the ctx logger,
 // naming the event itself.
 func (h *loggingHandler) Handle(ctx context.Context, ev event.Event) {
-	sloghelper.FromContext(ctx).InfoContext(ctx, "handled", slog.String("event_kind", string(ev.Kind())))
+	logging.FromContext(ctx).InfoContext(ctx, "handled", slog.String("event_kind", string(ev.Kind())))
 	h.handled <- struct{}{}
 }
 
@@ -108,9 +111,11 @@ func TestHandlerContextLoggerHasComponentOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dispatcher.Close(context.Background())
 	handler := &loggingHandler{handled: make(chan struct{}, 1)}
-	subscriber.Subscribe(handler)
+	if err = subscriber.Subscribe(handler); err != nil {
+		t.Fatal(err)
+	}
+	startBestEffort(t, dispatcher)
 	if err = dispatcher.Dispatch(context.Background(), testEvent{}); err != nil {
 		t.Fatal(err)
 	}
@@ -145,9 +150,11 @@ func TestHandlerContinuesTheDispatchersTrace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dispatcher.Close(context.Background())
 	handler := &traceHandler{traced: make(chan trace.SpanContext, 1)}
-	subscriber.Subscribe(handler)
+	if err = subscriber.Subscribe(handler); err != nil {
+		t.Fatal(err)
+	}
+	startBestEffort(t, dispatcher)
 
 	requestCtx, span := sdktrace.NewTracerProvider().Tracer("test").Start(context.Background(), "request")
 	defer span.End()
@@ -159,4 +166,17 @@ func TestHandlerContinuesTheDispatchersTrace(t *testing.T) {
 	if got.TraceID() != span.SpanContext().TraceID() {
 		t.Fatalf("handler trace = %s, want the dispatcher's %s", got.TraceID(), span.SpanContext().TraceID())
 	}
+}
+
+// startBestEffort starts dispatcher and shuts it down when the test ends.
+func startBestEffort(t *testing.T, dispatcher *inmem.Dispatcher) {
+	t.Helper()
+	if err := dispatcher.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := dispatcher.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
 }

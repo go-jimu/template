@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-jimu/components/ddd/event/outbox"
-	"github.com/go-jimu/components/ddd/message"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/event/outbox"
+	"github.com/go-jimu/components/logging"
+	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/user/application/eventhandler"
 	"github.com/go-jimu/template/internal/business/user/domain"
@@ -44,7 +44,7 @@ func TestUserCreatedHandlerPublishesStableIntegrationMessage(t *testing.T) {
 	publisher := new(publisherSpy)
 	handler := eventhandler.NewUserCreatedHandler(publisher)
 	var logs bytes.Buffer
-	ctx := sloghelper.NewContext(
+	ctx := logging.NewContext(
 		context.Background(),
 		slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 	)

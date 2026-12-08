@@ -1,6 +1,7 @@
 package database_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -54,8 +55,13 @@ func TestOptionDSN(t *testing.T) {
 				t.Fatalf("parsed user=%q password=%q db=%q net=%q addr=%q, want %q %q %q tcp %q",
 					cfg.User, cfg.Passwd, cfg.DBName, cfg.Net, cfg.Addr, c.opt.User, c.opt.Password, c.opt.Database, c.addr)
 			}
-			if !cfg.ParseTime || cfg.Loc != time.UTC || cfg.Params["charset"] != "utf8mb4" {
-				t.Fatalf("parsed parseTime=%v loc=%v charset=%q, want true UTC utf8mb4", cfg.ParseTime, cfg.Loc, cfg.Params["charset"])
+			if !cfg.ParseTime || cfg.Loc != time.UTC {
+				t.Fatalf("parsed parseTime=%v loc=%v, want true UTC", cfg.ParseTime, cfg.Loc)
+			}
+			// The connection charset is unexported in the parsed Config, and a
+			// charset left in Params would be sent as a system variable.
+			if _, ok := cfg.Params["charset"]; ok || !strings.Contains(cfg.FormatDSN(), "charset=utf8mb4") {
+				t.Fatalf("parsed DSN %q, want connection charset utf8mb4", cfg.FormatDSN())
 			}
 		})
 	}

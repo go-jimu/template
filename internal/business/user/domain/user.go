@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-jimu/components/ddd/event"
+	"github.com/go-jimu/components/event"
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 	"github.com/samber/oops"

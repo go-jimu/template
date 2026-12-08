@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/go-jimu/components/observe"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -14,7 +15,8 @@ func TestOutboxTraceRoundTrips(t *testing.T) {
 	requestCtx, span := sdktrace.NewTracerProvider().Tracer("test").Start(context.Background(), "request")
 	defer span.End()
 
-	carrier := captureTrace(requestCtx)
+	carrier := observe.Carrier{}
+	captureTrace(requestCtx, carrier)
 	restored := trace.SpanContextFromContext(restoreTrace(context.Background(), carrier))
 
 	if restored.TraceID() != span.SpanContext().TraceID() || restored.SpanID() != span.SpanContext().SpanID() {

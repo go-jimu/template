@@ -6,7 +6,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/logging"
 )
 
 // Application is the Notification context's entry point for Transport
@@ -38,7 +38,7 @@ type SendWelcomeNotification struct {
 // observable effect is this log line. The address is personal data and stays
 // out of the log.
 func (*Application) SendWelcomeNotification(ctx context.Context, cmd SendWelcomeNotification) error {
-	sloghelper.FromContext(ctx).InfoContext(
+	logging.FromContext(ctx).InfoContext(
 		ctx,
 		"welcome notification sent",
 		slog.String("operation", "notification.send_welcome"),

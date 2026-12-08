@@ -2,7 +2,7 @@
 package pkg
 
 import (
-	"github.com/go-jimu/components/ddd/event/outbox"
+	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/template/internal/pkg/connectrpc"
 	"github.com/go-jimu/template/internal/pkg/database"
 	"github.com/go-jimu/template/internal/pkg/eventbus"

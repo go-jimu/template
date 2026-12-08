@@ -11,8 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-jimu/components/ddd/message"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/lifecycle"
+	"github.com/go-jimu/components/logging"
+	"github.com/go-jimu/components/message"
 	jimukafka "github.com/go-jimu/contrib/message/kafka"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
@@ -117,13 +118,6 @@ type ConsumeHook struct {
 	fx.Hook
 }
 
-type consumerRuntime struct {
-	consumer   *jimukafka.Consumer
-	logger     *slog.Logger
-	shutdowner fx.Shutdowner
-	done       chan struct{}
-}
-
 // NewKafka creates the go-jimu Kafka publisher and consumer. It registers the
 // client ping and close; consumption starts through ConsumeHook.
 //
@@ -131,7 +125,7 @@ type consumerRuntime struct {
 // injects the publisher's traceparent, and the consumer's handlers continue
 // the producer's trace; see "Trace context" in docs/ddd/design.md.
 func NewKafka(
-	lifecycle fx.Lifecycle,
+	fxLifecycle fx.Lifecycle,
 	shutdowner fx.Shutdowner,
 	option Option,
 	logger *slog.Logger,
@@ -178,7 +172,7 @@ func NewKafka(
 	// member's partitions at once instead of after the session timeout. And
 	// the publisher shares the client, so it closes here, after the Outbox
 	// closes (pkg.Lifecycle), whose handlers still publish.
-	lifecycle.Append(fx.Hook{
+	fxLifecycle.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
 			if err := client.Ping(ctx); err != nil {
 				return oops.With("operation", "kafka.brokers.ping").Wrap(err)
@@ -191,16 +185,28 @@ func NewKafka(
 		},
 	})
 
-	runtime := &consumerRuntime{
-		consumer:   consumer,
-		logger:     kafkaLogger,
-		shutdowner: shutdowner,
-	}
+	// Start returns once the consumer reached a broker. A consumer that stops
+	// on its own, such as on a fatal poll error, shuts the process down.
+	// Shutdown polls no more and lets the running handlers finish and commit;
+	// when its ctx, Fx's stop budget, ends first, the handlers are canceled
+	// and their records left for redelivery.
+	consume := lifecycle.Adapt("kafka.consumer", consumer,
+		// Run's ctx carries values only: Shutdown stops the consumer.
+		lifecycle.WithRunContext(func() context.Context {
+			return logging.NewContext(context.Background(), kafkaLogger)
+		}),
+		lifecycle.WithOnFatal(func(_ string, err error) {
+			kafkaLogger.Error("shutting down: kafka consumer cannot continue", logging.Error(err))
+			if shutdownErr := shutdowner.Shutdown(fx.ExitCode(1)); shutdownErr != nil {
+				kafkaLogger.Error("failed to request process shutdown", logging.Error(oops.Wrap(shutdownErr)))
+			}
+		}),
+	)
 	return KafkaOut{
 		Publisher:       jimukafka.NewPublisher(client),
 		Subscriber:      loggingSubscriber{subscriber: consumer, logger: kafkaLogger},
 		PayloadRegistry: registry,
-		ConsumeHook:     ConsumeHook{fx.Hook{OnStart: runtime.start, OnStop: runtime.stop}},
+		ConsumeHook:     ConsumeHook{fx.StartStopHook(consume.Start, consume.Shutdown)},
 	}, nil
 }
 
@@ -240,40 +246,4 @@ type loggingSubscriber struct {
 
 func (s loggingSubscriber) Subscribe(handler message.Handler) error {
 	return s.subscriber.Subscribe(message.Chain(handler, message.Logging(s.logger)))
-}
-
-func (r *consumerRuntime) start(context.Context) error {
-	// stop ends Run through Shutdown, so its ctx is never canceled.
-	runCtx := sloghelper.NewContext(context.Background(), r.logger)
-	r.done = make(chan struct{})
-	go func() {
-		defer close(r.done)
-		// The consumer logs its start, its stop, and the error that stopped it.
-		if err := r.consumer.Run(runCtx); err == nil {
-			return
-		}
-		r.logger.ErrorContext(runCtx, "shutting down: kafka consumer cannot continue")
-		if shutdownErr := r.shutdowner.Shutdown(fx.ExitCode(1)); shutdownErr != nil {
-			r.logger.Error("failed to request process shutdown", sloghelper.Error(oops.Wrap(shutdownErr)))
-		}
-	}()
-	return nil
-}
-
-// stop shuts the consumer down gracefully: it polls no more and lets the
-// running handlers finish and commit. When ctx, Fx's stop budget, ends first,
-// the handlers are canceled and their records left for redelivery.
-func (r *consumerRuntime) stop(ctx context.Context) error {
-	if r.done == nil {
-		return nil
-	}
-	if err := r.consumer.Shutdown(ctx); err != nil {
-		return oops.With("operation", "kafka.consumer.shutdown").Wrap(err)
-	}
-	select {
-	case <-r.done:
-		return nil
-	case <-ctx.Done():
-		return oops.With("operation", "kafka.consumer.shutdown").Wrap(ctx.Err())
-	}
 }

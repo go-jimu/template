@@ -3,7 +3,7 @@ package domain
 import (
 	"time"
 
-	"github.com/go-jimu/components/ddd/event"
+	"github.com/go-jimu/components/event"
 )
 
 // EventKindUserCreated identifies the UserCreated Domain Event inside the User context.

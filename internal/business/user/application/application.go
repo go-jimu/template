@@ -3,7 +3,7 @@
 package application
 
 import (
-	"github.com/go-jimu/components/ddd/event"
+	"github.com/go-jimu/components/event"
 	"github.com/go-jimu/components/transaction"
 	"github.com/go-jimu/template/internal/business/user/domain"
 )

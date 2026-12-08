@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/go-jimu/components/config/loader"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/template/internal/business/notification"
 	"github.com/go-jimu/template/internal/business/user"
 	"github.com/go-jimu/template/internal/pkg"
@@ -22,11 +22,11 @@ import (
 // Option aggregates component-owned runtime options for Fx injection.
 type Option struct {
 	fx.Out
-	Logger   sloghelper.Options `json:"logger" toml:"logger" yaml:"logger"`
-	MySQL    database.Option    `json:"mysql" toml:"mysql" yaml:"mysql"`
-	EventBus eventbus.Config    `json:"eventbus" toml:"eventbus" yaml:"eventbus"`
-	Kafka    messagebus.Option  `json:"kafka" toml:"kafka" yaml:"kafka"`
-	Connect  connectrpc.Option  `json:"connect" toml:"connect" yaml:"connect"`
+	Logger   logging.Options   `json:"logger" toml:"logger" yaml:"logger"`
+	MySQL    database.Option   `json:"mysql" toml:"mysql" yaml:"mysql"`
+	EventBus eventbus.Config   `json:"eventbus" toml:"eventbus" yaml:"eventbus"`
+	Kafka    messagebus.Option `json:"kafka" toml:"kafka" yaml:"kafka"`
+	Connect  connectrpc.Option `json:"connect" toml:"connect" yaml:"connect"`
 }
 
 // configDirectory is relative to the repository root, where the server runs.
@@ -37,7 +37,7 @@ const configDirectory = "./configs/server"
 func application(option Option) fx.Option {
 	return fx.Options(
 		fx.Supply(option),
-		fx.Provide(sloghelper.NewLog),
+		fx.Provide(logging.New),
 		pkg.Module,
 		user.Module,
 		notification.Module,
@@ -49,13 +49,13 @@ func application(option Option) fx.Option {
 
 func main() {
 	// Every log written with the ctx of traced work names its trace and span.
-	sloghelper.Apply(sloghelper.WithHandleFunc(telemetry.LogAttrs))
+	logging.Apply(logging.WithHandleFunc(telemetry.LogAttrs))
 	var option Option
 	if err := loader.Load(
 		&option,
 		loader.WithConfigurationDirectory(configDirectory, "defaults"),
 	); err != nil {
-		slog.Error("failed to load configuration", sloghelper.Error(oops.Wrap(err)))
+		slog.Error("failed to load configuration", logging.Error(oops.Wrap(err)))
 		os.Exit(1)
 	}
 	app := fx.New(application(option))

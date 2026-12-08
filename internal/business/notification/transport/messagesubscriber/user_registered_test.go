@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-jimu/components/ddd/message"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/logging"
+	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/notification/application"
 	"github.com/go-jimu/template/internal/business/notification/transport/messagesubscriber"
@@ -34,7 +34,7 @@ func TestUserRegisteredSubscriberAcceptsValidPublishedContract(t *testing.T) {
 		application.NewApplication(),
 	)
 	var logs bytes.Buffer
-	ctx := sloghelper.NewContext(
+	ctx := logging.NewContext(
 		context.Background(),
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 	)
@@ -61,7 +61,7 @@ func TestUserRegisteredSubscriberRejectsIncompleteContract(t *testing.T) {
 		application.NewApplication(),
 	)
 	var logs bytes.Buffer
-	ctx := sloghelper.NewContext(
+	ctx := logging.NewContext(
 		context.Background(),
 		slog.New(slog.NewJSONHandler(&logs, nil)),
 	)

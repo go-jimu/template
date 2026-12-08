@@ -10,7 +10,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/grpchealth/v2"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/logging"
 	"github.com/samber/oops"
 )
 
@@ -41,7 +41,7 @@ func (c *Carrier) Intercept() connect.ServerInterceptor {
 			}
 			startedAt := time.Now()
 			logger := c.logger
-			ctx = sloghelper.NewContext(ctx, logger)
+			ctx = logging.NewContext(ctx, logger)
 
 			func() {
 				defer func() {
@@ -63,7 +63,7 @@ func (c *Carrier) Intercept() connect.ServerInterceptor {
 					slog.String("outcome", "failed"),
 					slog.String("connect_code", code.String()),
 					slog.Int64("elapsed_ms", time.Since(startedAt).Milliseconds()),
-					sloghelper.Error(diagnosis(err)),
+					logging.Error(diagnosis(err)),
 				)
 				return err
 			}

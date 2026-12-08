@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-jimu/components/ddd/message"
+	"github.com/go-jimu/components/message"
 	jimukafka "github.com/go-jimu/contrib/message/kafka"
 	"google.golang.org/protobuf/types/known/emptypb"
 )

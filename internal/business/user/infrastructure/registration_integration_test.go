@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-jimu/components/ddd/event/outbox"
-	"github.com/go-jimu/components/ddd/message"
+	"github.com/go-jimu/components/event/outbox"
+	"github.com/go-jimu/components/message"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-jimu/template/internal/business/user/application"
 	"github.com/go-jimu/template/internal/business/user/application/eventhandler"
@@ -49,6 +49,9 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err = bestEffort.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
 	registry := outbox.NewRegistry()
 	if err = outbox.Register[domain.UserCreated](registry); err != nil {
 		t.Fatal(err)
@@ -72,7 +75,8 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	t.Cleanup(func() {
 		closeCtx, done := context.WithTimeout(context.Background(), 5*time.Second)
 		defer done()
-		_ = relay.Close(closeCtx)
+		_ = relay.Shutdown(closeCtx)
+		_ = bestEffort.Shutdown(closeCtx)
 	})
 
 	t.Run("committed registration is published once under the record ID", func(t *testing.T) {

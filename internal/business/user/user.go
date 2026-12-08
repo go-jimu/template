@@ -2,7 +2,7 @@
 package user
 
 import (
-	"github.com/go-jimu/components/ddd/event/outbox"
+	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/template/gen/user/private/v1/userv1connect"
 	"github.com/go-jimu/template/gen/user/public/v1/userpublicv1connect"
 	"github.com/go-jimu/template/internal/business/user/application"

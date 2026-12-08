@@ -1,7 +1,7 @@
 // Package eventbus builds the two Domain Event dispatchers. Use cases dispatch
 // to the Outbox, inside their transaction; it records the events for the
 // must-run handlers and hands every committed event to the best-effort
-// dispatcher. pkg.Lifecycle runs the Outbox's Relay and closes both.
+// dispatcher. pkg.Lifecycle starts both and shuts them down.
 package eventbus
 
 import (
@@ -10,8 +10,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/go-jimu/components/ddd/event"
-	"github.com/go-jimu/components/sloghelper"
+	"github.com/go-jimu/components/event"
+	"github.com/go-jimu/components/event/inmem"
+	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
 )
@@ -50,7 +51,7 @@ func (c Config) Validate() error {
 func NewBestEffort(
 	config Config,
 	logger *slog.Logger,
-) (*event.InMemoryDispatcher, event.Subscriber, error) {
+) (*inmem.Dispatcher, event.Subscriber, error) {
 	if err := config.Validate(); err != nil {
 		return nil, nil, err
 	}
@@ -62,19 +63,19 @@ func NewBestEffort(
 	}
 
 	eventLogger := logger.With(slog.String("component", "eventbus"))
-	dispatcher := event.NewDispatcher(
-		event.WithLogger(eventLogger),
-		event.WithBufferSize(config.BufferSize),
-		event.WithWorkers(config.Workers),
-		event.WithHandlerTimeout(handlerTimeout),
+	dispatcher := inmem.New(
+		inmem.WithLogger(eventLogger),
+		inmem.WithBufferSize(config.BufferSize),
+		inmem.WithWorkers(config.Workers),
+		inmem.WithHandlerTimeout(handlerTimeout),
 		// Handlers log through this logger and name the event themselves, and
 		// continue the trace of the Dispatch caller, so a handler, and what it
 		// publishes, stays on the trace of the request that raised the event.
-		event.WithContextFactory(func(ctx context.Context, _ event.Event) context.Context {
-			if source, ok := event.SourceContext(ctx); ok {
+		inmem.WithContextFactory(func(ctx context.Context, _ event.Event) context.Context {
+			if source, ok := inmem.SourceContext(ctx); ok {
 				ctx = telemetry.ContinueTrace(ctx, source)
 			}
-			return sloghelper.NewContext(ctx, eventLogger)
+			return logging.NewContext(ctx, eventLogger)
 		}),
 	)
 	return dispatcher, dispatcher, nil
