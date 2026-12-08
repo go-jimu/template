@@ -45,7 +45,7 @@ internal/business/<context>/
   application/application.go       write-side Application; use cases are its methods
   application/assembler.go         Aggregate-to-result-DTO assembly, when there is any
   application/query/               read side: query objects, read DTOs, QueryRepository port
-  application/eventhandler/        same-context Domain Event reactions, when there are any
+  application/eventhandler/        same-context Domain Event reactions with a business decision
   transport/connectrpc/            inbound API mapping
   transport/messagesubscriber/     inbound Integration Message mapping
   infrastructure/                  xorm, DO conversion, ACLs, outbound adapters
@@ -87,10 +87,12 @@ collaborate through Integration Messages.
   Lists page by keyset cursor.
 - `assembler.go` exists only when Aggregates map to result DTOs.
 - Application publishes no Integration Message: it never imports `gen/`,
-  `message`, or `event/outbox`. Publication is a translation in
-  Infrastructure that the module binds (see Infrastructure).
+  `message`, or `event/outbox/publish`. Publication is a translation in
+  Infrastructure (see Infrastructure).
 - A Domain Event Handler in `application/eventhandler` reacts to a Domain
-  Event with a business decision, such as a further use case. A handler whose
+  Event of its own context with a business decision, through ports the
+  package declares, such as `RegistrationCountHandler` projecting
+  `UserCreated` into daily registrations. A handler whose
   effect must not be lost is a must-run handler: the context's Fx module binds
   its typed `Handle` to the Outbox with `outbox.Bind`, which registers the
   event type and subscribes it under the handler's stable name. Any other is a best-effort handler bound to

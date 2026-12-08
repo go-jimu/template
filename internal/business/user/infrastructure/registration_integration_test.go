@@ -14,6 +14,7 @@ import (
 	"github.com/go-jimu/components/message"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-jimu/template/internal/business/user/application"
+	"github.com/go-jimu/template/internal/business/user/application/eventhandler"
 	"github.com/go-jimu/template/internal/business/user/domain"
 	"github.com/go-jimu/template/internal/business/user/infrastructure/publication"
 	"github.com/go-jimu/template/internal/pkg/database"
@@ -75,6 +76,10 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	transactor := database.NewTransactor(db)
+	counts := eventhandler.NewRegistrationCountHandler(transactor, NewRegistrationCounter(db))
+	if err = outbox.Bind(relay, counts.Name(), counts.Handle); err != nil {
+		t.Fatal(err)
+	}
 	repository := NewUserRepository(db)
 	app := application.NewApplication(transactor, repository, dispatcher)
 
@@ -126,6 +131,21 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 			t.Fatalf("published again: %q", again.message.ID())
 		default:
 		}
+
+		// The count handler's record is done in the transaction that
+		// counted the registration, once.
+		var countRecordID string
+		if _, err = engine.SQL("SELECT id FROM outbox_records WHERE handler = ?", counts.Name()).Get(&countRecordID); err != nil {
+			t.Fatal(err)
+		}
+		waitForStatus(t, engine, countRecordID, outbox.StatusDone)
+		var registrations int64
+		if _, err = engine.SQL("SELECT COALESCE(SUM(registrations), 0) FROM user_registration_daily").Get(&registrations); err != nil {
+			t.Fatal(err)
+		}
+		if registrations != 1 {
+			t.Fatalf("registrations counted = %d, want 1", registrations)
+		}
 	})
 
 	t.Run("rolled back registration leaves no User and no record", func(t *testing.T) {
@@ -153,8 +173,9 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		if _, err = engine.SQL("SELECT COUNT(*) FROM outbox_records").Get(&records); err != nil {
 			t.Fatal(err)
 		}
-		if records != 1 {
-			t.Fatalf("outbox records = %d, want only the committed registration's", records)
+		// One record per must-run handler, publication and count.
+		if records != 2 {
+			t.Fatalf("outbox records = %d, want only the committed registration's 2", records)
 		}
 	})
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -23,14 +24,17 @@ import (
 func newMySQLEngine(t *testing.T) *xorm.Engine {
 	t.Helper()
 	ctx := context.Background()
+	// Every migration, in order: Glob sorts by name, and names start with
+	// their number.
+	migrations, err := filepath.Glob("../../../../migrations/*.sql")
+	if err != nil || len(migrations) == 0 {
+		t.Fatalf("migrations = %v, %v", migrations, err)
+	}
 	container, err := mysql.Run(ctx, "mysql:8.4",
 		mysql.WithDatabase("jimu"),
 		mysql.WithUsername("jimu"),
 		mysql.WithPassword("jimu"),
-		mysql.WithScripts(
-			"../../../../migrations/001_create_user_account.sql",
-			"../../../../migrations/002_create_outbox_records.sql",
-		),
+		mysql.WithScripts(migrations...),
 	)
 	testcontainers.CleanupContainer(t, container)
 	if err != nil {

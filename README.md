@@ -59,6 +59,7 @@ internal/business/
       application.go              write-side Application; use cases are its methods
       assembler.go                Aggregate-to-DTO assembly
       query/                      read side: query.Users, read DTOs, QueryRepository port
+      eventhandler/               Domain Event reactions, such as the daily registrations projection
     transport/connectrpc/         inbound generated-protocol adapter
     infrastructure/               xorm write/read adapters and conversion
       publication/                outbound Integration Messages: translations and their Bind

@@ -214,8 +214,8 @@ func forbiddenBusinessImport(module, contextName, layer, imported string) string
 			return "Application may not import generated contracts; Transport and Infrastructure translate them"
 		}
 		if imported == "github.com/go-jimu/components/message" ||
-			hasAnyPrefix(imported, "github.com/go-jimu/components/message/", "github.com/go-jimu/components/event/outbox") {
-			return "Application may not publish Integration Messages or run the Outbox; Infrastructure translates and the module binds them"
+			hasAnyPrefix(imported, "github.com/go-jimu/components/message/", "github.com/go-jimu/components/event/outbox/publish") {
+			return "Application may not publish Integration Messages; infrastructure/publication translates and binds them"
 		}
 		if hasAnyPrefix(imported,
 			"connectrpc.com/",
@@ -278,7 +278,7 @@ func TestForbiddenBusinessImportRules(t *testing.T) {
 		{"application", module + "/gen/user/integration/v1", true},
 		{"infrastructure", module + "/gen/user/integration/v1", false},
 		{"application", "github.com/go-jimu/components/message", true},
-		{"application", "github.com/go-jimu/components/event/outbox", true},
+		{"application", "github.com/go-jimu/components/event/outbox", false},
 		{"application", "github.com/go-jimu/components/event/outbox/publish", true},
 		{"application", "github.com/go-jimu/components/event", false},
 		{"application", "github.com/go-jimu/components/messaging", false},

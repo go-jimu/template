@@ -47,6 +47,15 @@ repository fetches one extra row to know whether a next page exists, and there
 is no total count. Transport exposes the cursor as an opaque base64url
 `page_token`.
 
+The daily registrations read model, the number of Users created per UTC day
+in `user_registration_daily`, is a projection: `RegistrationCountHandler` in
+`application/eventhandler` adds each `UserCreated` to the UTC day it
+occurred on, as a must-run handler. A count is not idempotent and the Relay
+runs a record at least once, so the handler adds the count and calls
+`outbox.MarkDone` in one transaction: the count and the record's progress
+commit together, and a rerun changes nothing. It counts from its deployment
+on; an event without its creation time fails its record. No RPC reads it yet.
+
 This CQRS split is intentionally lightweight: it separates read semantics from
 the write Repository without introducing a separate database or projection
 pipeline.
