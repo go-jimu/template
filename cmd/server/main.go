@@ -17,6 +17,7 @@ import (
 	"github.com/go-jimu/template/internal/pkg/messagebus"
 	"github.com/samber/oops"
 	"go.uber.org/fx"
+	"go.uber.org/fx/fxevent"
 )
 
 // Option aggregates component-owned runtime options for Fx injection.
@@ -38,6 +39,7 @@ func application(option Option) fx.Option {
 	return fx.Options(
 		fx.Supply(option),
 		fx.Provide(logging.New),
+		fx.WithLogger(fxLogger),
 		pkg.Module,
 		user.Module,
 		notification.Module,
@@ -45,6 +47,15 @@ func application(option Option) fx.Option {
 		fx.StartTimeout(15*time.Second),
 		fx.StopTimeout(30*time.Second),
 	)
+}
+
+// fxLogger logs Fx's events through the process logger: the dependency graph,
+// such as each provide, invoke, and hook, at Debug, and errors, such as a
+// failed constructor or start hook, at Error.
+func fxLogger(logger *slog.Logger) fxevent.Logger {
+	fxLogger := &fxevent.SlogLogger{Logger: logger.With(slog.String("component", "fx"))}
+	fxLogger.UseLogLevel(slog.LevelDebug)
+	return fxLogger
 }
 
 func main() {
