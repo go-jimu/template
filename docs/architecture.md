@@ -28,7 +28,7 @@ SQL or a repository changed.
 | Aggregate, transaction, Repository, CQRS, or collaboration shape | `docs/ddd/design.md` | Domain/Application plus adapters |
 | RPC contract for this deployment | `proto/<context>/private/v1` | Transport mapping; regenerate `gen/` |
 | RPC contract for external clients | `proto/<context>/public/v1`; keep it backward compatible | Transport mapping; regenerate `gen/` |
-| Published Integration Message contract | `proto/<context>/integration/v1` | Publication boundary and Message Subscriber |
+| Published Integration Message contract | `proto/<context>/integration/v1` | `infrastructure/publication` translation and Message Subscriber |
 | Write use case | Model and design sections for the scenario | `Application` method and Domain behavior |
 | Product read | Read-model section in design | `application/query` query object and Infrastructure QueryRepository |
 | MySQL mapping or SQL | Aggregate/persistence design | `infrastructure` and a new `migrations/NNN_*.sql` |
@@ -45,10 +45,11 @@ internal/business/<context>/
   application/application.go       write-side Application; use cases are its methods
   application/assembler.go         Aggregate-to-result-DTO assembly, when there is any
   application/query/               read side: query objects, read DTOs, QueryRepository port
-  application/eventhandler/        same-context Domain Event reactions; publication boundary
+  application/eventhandler/        same-context Domain Event reactions, when there are any
   transport/connectrpc/            inbound API mapping
   transport/messagesubscriber/     inbound Integration Message mapping
   infrastructure/                  xorm, DO conversion, ACLs, outbound adapters
+  infrastructure/publication/      Domain Event to published Integration Message translation
   <context>.go                     bounded-context Fx module, `business.<context>`
 proto/<context>/private/v1/        RPC contract for this deployment
 proto/<context>/public/v1/         RPC contract for external clients; backward compatible
@@ -85,14 +86,14 @@ collaborate through Integration Messages.
   `query.Users`), reading the QueryRepository without loading Aggregates.
   Lists page by keyset cursor.
 - `assembler.go` exists only when Aggregates map to result DTOs.
-- A Domain Event Handler in `application/eventhandler` is the publication
-  boundary: it translates a selected Domain Event into its own Integration
-  Message type for `message.Publisher` (`UserCreated` becomes
-  `UserRegisteredV1`).
-- A handler whose effect must not be lost, such as a publication, is a
-  must-run handler: the context's Fx module binds its typed `Handle` to the
-  Outbox with `outbox.Bind`, which registers the event type and subscribes it
-  under the handler's stable name. Any other is a best-effort handler bound to
+- Application publishes no Integration Message: it never imports `gen/`,
+  `message`, or `event/outbox`. Publication is a translation in
+  Infrastructure that the module binds (see Infrastructure).
+- A Domain Event Handler in `application/eventhandler` reacts to a Domain
+  Event with a business decision, such as a further use case. A handler whose
+  effect must not be lost is a must-run handler: the context's Fx module binds
+  its typed `Handle` to the Outbox with `outbox.Bind`, which registers the
+  event type and subscribes it under the handler's stable name. Any other is a best-effort handler bound to
   the `event.Subscriber` with `event.Bind`. A handler of a single type takes
   that type and needs no type assertion; one that handles several kinds
   implements `outbox.Handler` or `event.Handler` instead. "Consistency and
@@ -117,6 +118,14 @@ collaborate through Integration Messages.
 - xorm Data Objects are separate types. Conversion is explicit in
   `infrastructure/convert.go` through exported fields, copying slices, with no
   `Restore`/`Rehydrate` hook or reflection.
+- `infrastructure/publication` translates a Domain Event into a published
+  Integration Message with a plain function of the event, returning
+  `publish.Outgoing` (`UserCreated` becomes `UserRegisteredV1`). The context's
+  Fx module binds each one with `publish.Bind`, one line per published
+  message, so those lines list what the context publishes. The Relay runs it
+  until the message is published, with the event's Delivery key as the message
+  ID, so the consumer deduplicates retries by ID; never publish an Integration
+  Message outside it.
 
 ### Runtime and composition
 

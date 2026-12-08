@@ -94,11 +94,17 @@ dispatched in the registration's transaction (see "Consistency and
 reliability"). The Outbox stores it as JSON until its handler succeeds, so its
 JSON field names are a stored contract.
 
-`UserCreatedHandler` is the publication boundary for this example: a must-run
-handler that translates `UserCreated` into the generated `UserRegisteredV1`
-published contract and calls the provider-neutral `message.Publisher`. The
-message ID is the outbox Delivery key, the same on every retry of one
-registration.
+`publication.UserRegistered` in `infrastructure/publication` translates
+`UserCreated` into the generated `UserRegisteredV1` published contract. It is
+a plain function of the event, with no business decision, so it lives with
+the other outbound adapters, and Application imports neither the contract nor
+the message runtime. The User module binds it with `publish.Bind`, which makes
+it a must-run handler: the Relay runs it on the stored event and publishes
+through the provider-neutral `message.Publisher` until it succeeds, with the
+outbox Delivery key as the message ID, the same on every retry of one
+registration. Publication runs only this way, so a consumer always
+deduplicates by message ID (`go doc
+github.com/go-jimu/components/event/outbox/publish`).
 
 Kafka publishing, payload resolution, polling, offset handling, failure policy,
 client lifecycle, and shutdown are runtime mechanics. They do not belong in
@@ -127,9 +133,9 @@ Domain Event handlers come in two kinds; `go doc
 github.com/go-jimu/components/event/outbox` is the authority on both.
 
 - **Must-run** handlers, whose effect must not be lost, are bound to the
-  Outbox with `outbox.Bind`, which registers their event type with the
-  `outbox.Registry` and subscribes the typed `Handle` under the handler's
-  stable name. The use case dispatches inside its
+  Outbox with `outbox.Bind`, or with `publish.Bind` for a publication, which
+  register their event type with the `outbox.Registry` and subscribe the typed
+  handler under its stable name. The use case dispatches inside its
   transaction, and the Outbox writes one `outbox_records` row per handler in
   it, so the record commits exactly when the User does. The Relay runs each
   record after commit until its handler succeeds: at least once, retried

@@ -3,12 +3,14 @@ package user
 
 import (
 	"github.com/go-jimu/components/event/outbox"
+	"github.com/go-jimu/components/event/outbox/publish"
+	"github.com/go-jimu/components/message"
 	"github.com/go-jimu/template/gen/user/private/v1/userv1connect"
 	"github.com/go-jimu/template/gen/user/public/v1/userpublicv1connect"
 	"github.com/go-jimu/template/internal/business/user/application"
-	"github.com/go-jimu/template/internal/business/user/application/eventhandler"
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/infrastructure"
+	"github.com/go-jimu/template/internal/business/user/infrastructure/publication"
 	userconnectrpc "github.com/go-jimu/template/internal/business/user/transport/connectrpc"
 	sharedconnectrpc "github.com/go-jimu/template/internal/pkg/connectrpc"
 	"go.uber.org/fx"
@@ -20,19 +22,16 @@ var Module = fx.Module(
 	fx.Provide(
 		infrastructure.NewUserRepository,
 		infrastructure.NewUserQueryRepository,
-		eventhandler.NewUserCreatedHandler,
 		application.NewApplication,
 		query.NewUsers,
 		userconnectrpc.NewHandler,
 		userconnectrpc.NewProfileHandler,
 	),
-	// Bind each must-run handler to the Outbox: Bind registers its Domain
-	// Event type and subscribes it under the handler's Name.
-	fx.Invoke(func(
-		relay *outbox.Outbox,
-		handler *eventhandler.UserCreatedHandler,
-	) error {
-		return outbox.Bind(relay, handler.Name(), handler.Handle)
+	// The Integration Messages the User context publishes, one line each:
+	// publish.Bind registers the Domain Event type on the Outbox and runs the
+	// translation under the handler name until the message is published.
+	fx.Invoke(func(relay *outbox.Outbox, publisher message.Publisher) error {
+		return publish.Bind(relay, publication.UserRegisteredHandler, publisher, publication.UserRegistered)
 	}),
 	fx.Invoke(func(
 		handler userv1connect.UserServiceHandler,

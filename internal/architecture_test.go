@@ -210,6 +210,13 @@ func forbiddenBusinessImport(module, contextName, layer, imported string) string
 		if strings.HasPrefix(imported, module+"/internal/pkg/") {
 			return "Application may not import shared runtime adapters"
 		}
+		if strings.HasPrefix(imported, module+"/gen/") {
+			return "Application may not import generated contracts; Transport and Infrastructure translate them"
+		}
+		if imported == "github.com/go-jimu/components/message" ||
+			hasAnyPrefix(imported, "github.com/go-jimu/components/message/", "github.com/go-jimu/components/event/outbox") {
+			return "Application may not publish Integration Messages or run the Outbox; Infrastructure translates and the module binds them"
+		}
 		if hasAnyPrefix(imported,
 			"connectrpc.com/",
 			"github.com/go-jimu/contrib/",
@@ -268,7 +275,13 @@ func TestForbiddenBusinessImportRules(t *testing.T) {
 		forbidden       bool
 	}{
 		{"application", module + "/gen/user/private/v1", true},
-		{"application", module + "/gen/user/integration/v1", false},
+		{"application", module + "/gen/user/integration/v1", true},
+		{"infrastructure", module + "/gen/user/integration/v1", false},
+		{"application", "github.com/go-jimu/components/message", true},
+		{"application", "github.com/go-jimu/components/event/outbox", true},
+		{"application", "github.com/go-jimu/components/event/outbox/publish", true},
+		{"application", "github.com/go-jimu/components/event", false},
+		{"application", "github.com/go-jimu/components/messaging", false},
 		{"infrastructure", module + "/gen/user/private/v1/userv1connect", true},
 		{"infrastructure", module + "/internal/business/user/transport/connectrpc", true},
 		{"infrastructure", module + "/internal/business/user/application/query", false},

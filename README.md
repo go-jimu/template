@@ -59,9 +59,9 @@ internal/business/
       application.go              write-side Application; use cases are its methods
       assembler.go                Aggregate-to-DTO assembly
       query/                      read side: query.Users, read DTOs, QueryRepository port
-      eventhandler/               Domain Event reaction/publication boundary
     transport/connectrpc/         inbound generated-protocol adapter
     infrastructure/               xorm write/read adapters and conversion
+      publication/                Domain Event to Integration Message translation
     user.go                       bounded-context Fx module
   notification/
     application/                  local welcome-notification use case
@@ -95,7 +95,7 @@ Runtime ----------------> modules and technical adapters
 | Add a write use case | an `Application` method plus Domain behavior |
 | Add a product read | a query object in `application/query` and the QueryRepository adapter |
 | Change the Connect API | `proto/user/private/v1` (or `public/v1` for web and app clients), regenerate, then Transport mapping |
-| Publish a new cross-context fact | integration Proto plus User publication boundary |
+| Publish a new cross-context fact | integration Proto, a translation in `infrastructure/publication`, and one `publish.Bind` line in the module |
 | Consume an Integration Message | receiving `transport/messagesubscriber` |
 | Change xorm or SQL mapping | `infrastructure` and a new `migrations/NNN_*.sql` |
 | Change Kafka, HTTP, DB, config, or lifecycle mechanics | `internal/pkg` |
@@ -132,7 +132,7 @@ Cross-context publication uses a separate contract:
 ~~~text
 UserCreated (User Domain Event)
   -> outbox record, run by the Relay
-  -> UserCreatedHandler (Application)
+  -> publication.UserRegistered (Infrastructure translation, publish.Bind)
   -> UserRegisteredV1 (Integration Message)
   -> go-jimu Kafka runtime
   -> Notification UserRegisteredSubscriber (Transport)
