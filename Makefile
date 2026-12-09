@@ -1,3 +1,5 @@
+BUF_VERSION ?= v1.67.0
+
 .PHONY: test
 test:
 	go test -race -covermode=atomic -coverprofile=coverage.txt ./...
@@ -13,8 +15,8 @@ vet:
 
 .PHONY: generate
 generate:
-	go tool buf lint
-	go tool buf generate
+	buf lint
+	buf generate
 
 .PHONY: verify
 verify: generate test vet
@@ -30,3 +32,7 @@ client:
 .PHONY: mod-tidy
 mod-tidy:
 	go mod tidy
+
+.PHONY: tools
+tools:
+	go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
