@@ -1,12 +1,13 @@
-// Package application implements the Notification context's use cases: it
-// requests a Welcome Notification once per upstream registration, and
-// delivers each requested one once.
+// Package application implements the Notification use cases, which run in
+// this order:
 //
-// RequestWelcomeNotification runs in one Within of the Transactor: the Inbox
-// records the upstream message there, beside the notification and its event,
-// so a redelivered message changes nothing. Delivery leaves the transaction:
-// the Outbox runs a must-run handler that enqueues a task, and the task calls
-// SendWelcomeNotification.
+//  1. RequestWelcomeNotification saves the notification and its event in one
+//     transaction with the Inbox record of the upstream message, so a
+//     redelivered message changes nothing.
+//  2. The Outbox runs eventhandler.WelcomeDeliveryScheduler, which enqueues
+//     the delivery task.
+//  3. The task calls SendWelcomeNotification, which delivers through
+//     WelcomeDeliveryPort and records the notification as sent.
 package application
 
 import (
@@ -16,8 +17,7 @@ import (
 	"github.com/go-jimu/template/internal/business/notification/domain"
 )
 
-// Application holds the Notification use cases, called by Transport
-// adapters.
+// Application holds the Notification use cases.
 type Application struct {
 	transactor transaction.Transactor
 	repository domain.Repository
@@ -26,9 +26,8 @@ type Application struct {
 	delivery   WelcomeDeliveryPort
 }
 
-// NewApplication creates the Notification use cases. The Inbox, the
-// Repository, and the dispatcher must be on transactor's database, so the
-// message record, the notification, and its event commit together.
+// NewApplication creates the use cases; inbox, repository, and dispatcher must
+// use transactor's database so they commit together.
 func NewApplication(
 	transactor transaction.Transactor,
 	repository domain.Repository,

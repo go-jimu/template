@@ -13,42 +13,29 @@ const createUserScope = "user.create"
 
 // CreateUser is the command of Application.CreateUser.
 type CreateUser struct {
-	// RequestID is the client's identity of this registration, the same on
-	// every retry of it.
+	// RequestID identifies the registration across its retries.
 	RequestID string
 	Name      string
 	Password  string
 	Email     string
 }
 
-// createUserFingerprint is what a retry must repeat to replay a registration.
-// It leaves the password out: an unsalted digest of it would sit in
-// idempotency_records, open to guessing, for the whole retention.
+// createUserFingerprint is what a retry must repeat; it leaves the password
+// out, since an unsalted digest of it would sit in idempotency_records open
+// to guessing.
 type createUserFingerprint struct {
 	Name  string `json:"name"`
 	Email string `json:"email"`
 }
 
-// registrationSnapshot is the response the Guard stores for a registration
-// and replays to its retries. It holds the User ID alone, so the table keeps
-// no profile data, and its json tags are a stored contract: a snapshot
-// written before a deploy is read after it, for the whole retention.
+// registrationSnapshot is the replay the Guard stores for a registration: the
+// User ID alone, so the table keeps no profile data. Its json tags are a
+// stored contract read across deploys.
 type registrationSnapshot struct {
 	UserID string `json:"user_id"`
 }
 
-// CreateUser registers a User and records UserCreated with it, once per
-// RequestID: a retry with the same RequestID, name, and email returns the
-// registered User, as it is now, instead of registering again, also after an
-// unknown commit outcome. A retry's password is not compared: the first one
-// stays. Its error matches idempotency.ErrInProgress while the first is still
-// running or its lease is held, and idempotency.ErrFingerprintMismatch when
-// the RequestID came with another name or email.
-//
-// The User is built, and its password hashed, before the Guard is asked, so
-// no lease or connection waits on the hash; a retry that replays discards
-// that work. A dispatch error means the event cannot be recorded, so it rolls
-// the registration back, and the request with it.
+// CreateUser registers a User once per RequestID, returning the registered User to a retry with the same name and email, idempotency.ErrFingerprintMismatch to one with others, and idempotency.ErrInProgress while the first still runs.
 func (a *Application) CreateUser(ctx context.Context, cmd CreateUser) (*User, error) {
 	user, err := domain.NewUser(cmd.Name, cmd.Password, cmd.Email)
 	if err != nil {

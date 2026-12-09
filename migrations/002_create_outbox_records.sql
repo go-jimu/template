@@ -1,15 +1,7 @@
--- Intent: store the Outbox records: one row per committed transaction and
---   must-run handler, holding that transaction's events for the Relay.
---   idx_due serves the Relay's claim; idx_counts serves Counts; idx_created
---   serves Failed; idx_updated serves the Purge of completed records. Record
---   IDs, handlers, and lease owners compare byte for byte (utf8mb4_0900_bin).
---   This is the schema of contrib/event/outbox/xorm Store.Schema; change both
---   together.
--- Compatibility: creates a new table; deploy it before code that dispatches
---   through the Outbox, which writes a row in every registration.
--- Reversal: DROP TABLE `outbox_records` after every record has completed;
---   dropping pending records loses events that have not reached their
---   handlers.
+-- Intent: store Outbox records, one per transaction and must-run handler.
+--   Mirrors contrib/event/outbox/xorm Store.Schema; change both together.
+-- Compatibility: new table; apply before code that dispatches through the Outbox.
+-- Reversal: DROP TABLE `outbox_records` once every record has completed.
 CREATE TABLE `outbox_records` (
   `id` varchar(64) NOT NULL COMMENT 'Record ID; message IDs are derived from it',
   `handler` varchar(191) NOT NULL COMMENT 'Must-run handler Name',

@@ -1,5 +1,6 @@
-// Command client calls a local server once through each contract: it creates
-// a User through the private contract and reads its public profile.
+// Command client calls a local server through each contract: it creates a
+// User through the private contract under a request ID that any retry reuses,
+// and reads the public profile with a cacheable HTTP GET.
 package main
 
 import (
@@ -26,9 +27,6 @@ func main() {
 		"http://localhost:8080",
 		connecthttp.WithGRPC(),
 	)))
-	// One request ID per registration, generated before the first attempt:
-	// a retry of this registration sends the same request, ID included, and
-	// gets the first response back instead of a second user.
 	response, err := client.Create(
 		context.Background(),
 		&userv1.CreateRequest{
@@ -45,8 +43,6 @@ func main() {
 	userID := response.GetUser().GetId()
 	fmt.Printf("created user: %s\n", userID)
 
-	// A web or app client uses the public contract. GetProfile has no side
-	// effects, so it goes out as a cacheable HTTP GET.
 	profiles := userpublicv1connect.NewProfileServiceClient(connect.NewClient(connecthttp.NewTransport(
 		http.DefaultClient,
 		"http://localhost:8080",

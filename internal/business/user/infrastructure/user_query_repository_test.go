@@ -2,8 +2,7 @@ package infrastructure
 
 import "testing"
 
-// Intent: a name prefix is a literal: LIKE's wildcards and the escape
-// character match only themselves.
+// LIKE's wildcards and escape character in a name prefix match only themselves.
 func TestEscapeLike(t *testing.T) {
 	for in, want := range map[string]string{
 		"Alice": "Alice",

@@ -32,8 +32,8 @@ func TestOptionValidate(t *testing.T) {
 	}
 }
 
-// Intent: the driver parses DSN back to the option's exact values, whatever
-// characters they hold and whether the host is IPv6.
+// The driver parses DSN back to the option's exact values, IPv6 hosts included,
+// with utf8mb4 as the connection charset.
 func TestOptionDSN(t *testing.T) {
 	cases := []struct {
 		name string
@@ -58,8 +58,6 @@ func TestOptionDSN(t *testing.T) {
 			if !cfg.ParseTime || cfg.Loc != time.UTC {
 				t.Fatalf("parsed parseTime=%v loc=%v, want true UTC", cfg.ParseTime, cfg.Loc)
 			}
-			// The connection charset is unexported in the parsed Config, and a
-			// charset left in Params would be sent as a system variable.
 			if _, ok := cfg.Params["charset"]; ok || !strings.Contains(cfg.FormatDSN(), "charset=utf8mb4") {
 				t.Fatalf("parsed DSN %q, want connection charset utf8mb4", cfg.FormatDSN())
 			}

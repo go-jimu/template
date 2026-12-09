@@ -1,7 +1,6 @@
-// Package infrastructure implements the Notification context's ports: the
-// WelcomeNotification Repository on MySQL through xorm, with optimistic
-// locking, and the welcome delivery. Data Objects are separate types,
-// converted explicitly in convert.go.
+// Package infrastructure implements the Notification ports: the MySQL
+// Repository, which converts Data Objects explicitly and locks optimistically
+// on version, and the stand-in welcome delivery.
 package infrastructure
 
 import (
@@ -22,13 +21,13 @@ type notificationRepository struct {
 
 var _ domain.Repository = (*notificationRepository)(nil)
 
-// NewNotificationRepository creates the MySQL domain.Repository. Its
-// statements run in the use case's transaction when there is one.
+// NewNotificationRepository creates the MySQL domain.Repository, which joins
+// the caller's transaction when there is one.
 func NewNotificationRepository(db *jimuxorm.DB) domain.Repository {
 	return &notificationRepository{db: db}
 }
 
-// Get loads one WelcomeNotification Aggregate.
+// Get implements domain.Repository.
 func (r *notificationRepository) Get(ctx context.Context, id string) (*domain.WelcomeNotification, error) {
 	session, err := r.db.Session(ctx)
 	if err != nil {
@@ -52,8 +51,8 @@ func (r *notificationRepository) Get(ctx context.Context, id string) (*domain.We
 	return notification, nil
 }
 
-// Save inserts a new notification at version 1, or updates one whose version
-// still matches and increments it.
+// Save implements domain.Repository, inserting at version 1 and incrementing
+// the version on update.
 func (r *notificationRepository) Save(ctx context.Context, notification *domain.WelcomeNotification) error {
 	if notification == nil {
 		return oops.With("operation", "notification.save").Wrap(errors.New("nil aggregate"))

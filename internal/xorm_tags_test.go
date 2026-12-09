@@ -13,15 +13,12 @@ import (
 	"testing"
 )
 
-// xormColumnTag is the one xorm struct tag shape allowed: a quoted column
-// name, optionally the primary key, or "-" for a field xorm skips.
+// xormColumnTag is the allowed xorm tag: a quoted column name, optionally pk,
+// or "-".
 var xormColumnTag = regexp.MustCompile(`^(-|'[a-z][a-z0-9_]*'( pk)?)$`)
 
-// Intent: xorm only maps fields to columns. An unquoted tag word that xorm
-// knows as a keyword, such as version, created, updated, or deleted, turns
-// on an implicit feature: an unquoted `version` once made every update add
-// xorm's own version increment to the repository's, so a stored version grew
-// by 2. Repositories write such columns explicitly instead.
+// Every xorm tag quotes its column name, since an unquoted keyword such as
+// version turns on an implicit xorm feature that doubled version increments.
 func TestXormTagsNameColumnsOnly(t *testing.T) {
 	files := token.NewFileSet()
 	for _, root := range []string{".", "../cmd"} {

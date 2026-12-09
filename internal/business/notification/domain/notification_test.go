@@ -7,8 +7,7 @@ import (
 	"github.com/go-jimu/template/internal/business/notification/domain"
 )
 
-// Intent: a requested welcome is pending and announces itself; once sent, it
-// cannot be sent again.
+// A new notification is pending with one event, and it can be sent only once.
 func TestWelcomeNotificationLifecycle(t *testing.T) {
 	notification, err := domain.NewWelcomeNotification(
 		domain.Recipient{Address: "alice@example.com", DisplayName: "Alice"}, "message-1")

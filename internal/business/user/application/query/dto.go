@@ -10,7 +10,6 @@ type User struct {
 // UserPage is one page of Users, newest first.
 type UserPage struct {
 	Users []User
-	// NextCursor continues after the last User of this page; empty when no
-	// more Users match.
+	// NextCursor continues after this page; empty on the last one.
 	NextCursor string
 }

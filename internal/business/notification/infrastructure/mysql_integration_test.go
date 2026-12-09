@@ -32,9 +32,8 @@ func (d *recordingDispatcher) DispatchAll(_ context.Context, events []event.Even
 
 func (*recordingDispatcher) Close(context.Context) error { return nil }
 
-// Intent: on MySQL, a message requests one Welcome Notification however often
-// it is delivered, the Inbox record committing with it; the notification
-// round-trips, a delivery records it as sent, and a stale save is refused.
+// On MySQL, a redelivered message requests one notification, delivery records
+// it as sent, and a stale save is refused.
 func TestMySQLWelcomeNotification(t *testing.T) {
 	engine := mysqltest.NewEngine(t)
 	db, err := jimuxorm.New(engine)

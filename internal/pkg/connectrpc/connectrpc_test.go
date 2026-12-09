@@ -27,8 +27,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 )
 
-// startServer starts the server on a random port with register applied
-// before start, and returns it with its Fx app.
+// startServer starts the server on a random port after register runs.
 func startServer(t *testing.T, register func(sharedconnectrpc.Server)) (*fxtest.App, sharedconnectrpc.Server) {
 	t.Helper()
 	var server sharedconnectrpc.Server
@@ -81,8 +80,8 @@ func send(t *testing.T, method, url string, header http.Header) int {
 	return response.StatusCode
 }
 
-// health returns the status a grpc.health.v1 Check reports for service; the
-// empty service is readiness. client defaults to an HTTP/1.1 Connect client.
+// health returns the status a grpc.health.v1 Check reports for service over
+// client, or HTTP/1.1 Connect when nil.
 func health(t *testing.T, base, service string, options ...connecthttp.Option) grpchealth.Status {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -95,8 +94,7 @@ func health(t *testing.T, base, service string, options ...connecthttp.Option) g
 	return response.Status
 }
 
-// register adds a unary procedure, such as "/test.v1.Service/Call", that
-// answers an empty message.
+// register adds a unary procedure that answers an empty message.
 func register(server sharedconnectrpc.Server, procedure string) {
 	server.Registry().Register(connect.Method{
 		Spec: connect.Spec{StreamType: connect.StreamTypeUnary, Procedure: procedure},
@@ -109,9 +107,7 @@ func register(server sharedconnectrpc.Server, procedure string) {
 	})
 }
 
-// Intent: public and private are contracts, not listeners: one listener
-// serves every registered contract and the probes, and the gateway's routes
-// decide which contracts leave the deployment.
+// One listener serves public and private contracts and the health probes.
 func TestOneListenerServesEveryContract(t *testing.T) {
 	app, server := startServer(t, func(server sharedconnectrpc.Server) {
 		register(server, "/test.private.v1.Service/Call")
@@ -132,8 +128,8 @@ func TestOneListenerServesEveryContract(t *testing.T) {
 	}
 }
 
-// Intent: Kubernetes gRPC probes and gRPC clients speak HTTP/2 without TLS
-// and without an upgrade (prior knowledge), so the listener serves h2c.
+// The listener serves gRPC over HTTP/2 without TLS, as Kubernetes gRPC probes
+// speak it.
 func TestServerSpeaksGRPCOverH2C(t *testing.T) {
 	app, server := startServer(t, func(sharedconnectrpc.Server) {})
 	defer app.RequireStop()
@@ -154,9 +150,8 @@ func TestServerSpeaksGRPCOverH2C(t *testing.T) {
 	}
 }
 
-// Intent: a server routes the procedures registered before start, an
-// unknown method of a registered service is Connect's unimplemented (501),
-// and other paths are not found.
+// The server routes procedures registered before Start, answers 501 for an
+// unknown method, and 404 for other paths.
 func TestServerRouting(t *testing.T) {
 	app, server := startServer(t, func(server sharedconnectrpc.Server) {
 		register(server, "/test.v1.Service/Call")
@@ -198,9 +193,7 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-// Intent: every RPC runs through the shared interceptor inside a span that
-// continues the caller's traceparent, so its access log carries the caller's
-// trace ID and one trace spans services.
+// Every RPC's access log carries the caller's trace ID from traceparent.
 func TestServerRunsTheSharedInterceptor(t *testing.T) {
 	var logs syncBuffer
 	logger := slog.New(logging.NewHandler(slog.NewJSONHandler(&logs, nil),
@@ -243,7 +236,7 @@ func TestServerRunsTheSharedInterceptor(t *testing.T) {
 // callerTraceID is the trace ID a caller sends in traceparent.
 const callerTraceID = "4bf92f3577b34da6a3ce929d0e0e4736"
 
-// Intent: stopping takes the listener down.
+// Shutdown takes the listener down.
 func TestServerShutsDown(t *testing.T) {
 	app, server := startServer(t, func(sharedconnectrpc.Server) {})
 	app.RequireStop()
@@ -256,8 +249,8 @@ func TestServerShutsDown(t *testing.T) {
 	}
 }
 
-// startDirect starts the server without Fx, so a test can call Shutdown with
-// its own ctx.
+// startDirect starts the server without Fx, so a test calls Shutdown with its
+// own ctx.
 func startDirect(t *testing.T, delay string) (sharedconnectrpc.ServeOut, func(context.Context) error) {
 	t.Helper()
 	out, err := sharedconnectrpc.NewServer(sharedconnectrpc.Option{
@@ -282,9 +275,8 @@ func startDirect(t *testing.T, delay string) (sharedconnectrpc.ServeOut, func(co
 	}
 }
 
-// Intent: on stop, the server reports not ready for shutdown-delay while
-// still serving requests, so load balancers stop routing before the listener
-// closes and no client meets a refused connection.
+// During the shutdown delay the server reports not ready and still serves
+// requests.
 func TestShutdownDelayKeepsServingWhileNotReady(t *testing.T) {
 	const delay = 400 * time.Millisecond
 	out, stop := startDirect(t, delay.String())
@@ -316,8 +308,7 @@ func TestShutdownDelayKeepsServingWhileNotReady(t *testing.T) {
 	}
 }
 
-// Intent: the delay counts against the stop deadline: a stop ctx that ends
-// first cuts the delay short instead of overrunning Fx's StopTimeout.
+// A stop ctx that ends first cuts the shutdown delay short.
 func TestShutdownDelayEndsWithStopContext(t *testing.T) {
 	_, stop := startDirect(t, "10s")
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
@@ -330,8 +321,7 @@ func TestShutdownDelayEndsWithStopContext(t *testing.T) {
 	}
 }
 
-// Intent: the server reports its exit to the lifecycle.Group that runs it:
-// no exit before Start, and a clean one, with no error, after Shutdown.
+// The server reports no exit before Start and a clean exit after Shutdown.
 func TestServerReportsItsExit(t *testing.T) {
 	out, stop := startDirect(t, "0s")
 	exiter, ok := out.Serving.Service.(lifecycle.Exiter)
@@ -360,7 +350,7 @@ func TestServerReportsItsExit(t *testing.T) {
 	}
 }
 
-// Intent: a server that never started has nothing to report or drain.
+// A server that never started has nothing to report or drain.
 func TestServerBeforeStart(t *testing.T) {
 	out, err := sharedconnectrpc.NewServer(sharedconnectrpc.Option{Addr: "127.0.0.1:0"},
 		slog.New(slog.NewTextHandler(io.Discard, nil)), sdktrace.NewTracerProvider())
@@ -375,8 +365,7 @@ func TestServerBeforeStart(t *testing.T) {
 	}
 }
 
-// Intent: a server whose listener failed to bind serves nothing, so its
-// Shutdown returns at once instead of waiting out the shutdown delay.
+// Shutdown after a failed bind returns at once instead of waiting out the delay.
 func TestServerShutdownAfterFailedBind(t *testing.T) {
 	occupied, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

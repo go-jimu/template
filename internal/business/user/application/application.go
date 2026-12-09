@@ -1,17 +1,12 @@
-// Package application implements the User context's write-side use cases as
+// Package application holds the User context's write-side use cases as
 // methods of Application; reads live in package query.
 //
-// A use case that raises Domain Events runs the Aggregate's behavior first,
-// outside any transaction. It then opens one Within of the Transactor for the
-// writes alone: it saves the Aggregate and dispatches its drained events with
-// one DispatchAll, so the Outbox records the events exactly when the
-// Aggregate commits, and slow behavior such as password hashing holds no
-// connection. For an update, the optimistic lock in Save rejects an Aggregate
-// changed since it was loaded.
-//
-// A use case that takes a client request ID, such as CreateUser, opens no
-// Within of its own: idempotency.DoWithin opens it, and commits the request's
-// replay snapshot with the writes.
+// A use case runs the Aggregate's behavior outside any transaction, so slow
+// work such as password hashing holds no connection. It then saves the
+// Aggregate and dispatches its drained events in one Within, so the Outbox
+// records the events exactly when the Aggregate commits. A use case keyed by
+// a client request ID runs those writes in idempotency.DoWithin instead,
+// which commits the request's replay snapshot with them.
 package application
 
 import (
@@ -29,9 +24,7 @@ type Application struct {
 	guard      *idempotency.Guard
 }
 
-// NewApplication creates the User write side. guard must run on the
-// database of transactor and repository, so a request's snapshot commits with
-// its writes.
+// NewApplication creates the write side; guard runs on transactor's database, so a request's snapshot commits with its writes.
 func NewApplication(
 	transactor transaction.Transactor,
 	repository domain.Repository,

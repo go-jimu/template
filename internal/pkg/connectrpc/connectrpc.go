@@ -1,11 +1,16 @@
-// Package connectrpc owns the process's ConnectRPC HTTP server: one listener
-// that serves every registered contract over Connect, gRPC, and gRPC-Web, plus
-// gRPC's standard health-checking service (see NewServer).
+// Package connectrpc owns the process's one ConnectRPC listener: it serves
+// every registered contract over Connect, gRPC, and gRPC-Web, plus
+// grpc.health.v1.Health.
 //
-// A contract is public or private by its proto package (proto/<context>/public
-// or proto/<context>/private), not by listener; the gateway's routes decide
-// which procedures leave the deployment. See "Contracts and exposure" in
-// README.md.
+// A contract is public or private by its proto package, not by listener; see
+// "Contracts and exposure" in README.md.
+//
+// Health: readiness, the empty service name, is SERVING from Start until
+// Shutdown begins; LivenessService is SERVING while the process runs.
+//
+// Interceptors: tracing runs outermost and continues the caller's
+// traceparent, since the gateway owns the trust boundary; health checks are
+// not traced. The Carrier runs inside the span.
 //
 // pkg.Lifecycle runs the server through Serving, so it stops taking requests
 // before the runtimes behind it shut down, and a server that stops on its own
@@ -34,30 +39,25 @@ import (
 	"go.uber.org/fx"
 )
 
-// LivenessService is the health-check service name that reports liveness:
-// SERVING for as long as the process runs. The empty service name reports
-// readiness.
+// LivenessService is the health-check service name that reports liveness.
 const LivenessService = "liveness"
 
-// Option contains ConnectRPC server runtime settings.
+// Option configures the server.
 type Option struct {
-	// Addr is the listen address, such as ":8080".
 	Addr string `json:"addr" yaml:"addr" toml:"addr"`
-	// ShutdownDelay is how long the server keeps serving while it reports
-	// NOT_SERVING for readiness, so load balancers stop routing before it
-	// closes its listener, such as "5s". Empty means no delay. It counts
-	// against the process stop timeout.
+	// ShutdownDelay is how long the server keeps serving after readiness
+	// turns NOT_SERVING, so load balancers stop routing first; empty means
+	// none.
 	ShutdownDelay string `json:"shutdown-delay" yaml:"shutdown-delay" toml:"shutdown-delay"`
 }
 
-// Validate checks that the address resolves and the shutdown delay is a
-// duration that is not negative.
+// Validate checks that Addr resolves and ShutdownDelay is a non-negative
+// duration.
 func (o Option) Validate() error {
 	_, err := o.shutdownDelay()
 	return err
 }
 
-// shutdownDelay validates o and returns its parsed shutdown delay.
 func (o Option) shutdownDelay() (time.Duration, error) {
 	if err := o.validateAddress(); err != nil {
 		return 0, err
@@ -88,22 +88,17 @@ func (o Option) validateAddress() error {
 	return nil
 }
 
-// Server is what bounded contexts register their handlers on. Every RPC runs
-// through the shared interceptor (see Carrier).
+// Server is what bounded contexts register their handlers on.
 type Server interface {
 	// Registry is the connect.Server that generated code registers handlers
-	// on, such as userv1connect.RegisterUserServiceHandler(s.Registry(), h),
-	// for private and public contracts alike. Register before the Fx start
-	// hook runs: the listener mounts routes for the services registered by
-	// then, and a service registered later is never routed.
+	// on; Start mounts only the services registered before it.
 	Registry() *connect.Server
-	// Address returns the bound address after startup or the configured
-	// address before startup.
+	// Address returns the bound address after Start, the configured one before.
 	Address() string
 }
 
-// ServeOut provides the server to bounded contexts as Server, and to
-// pkg.Lifecycle as Serving.
+// ServeOut provides the server as Server to bounded contexts and as Serving to
+// pkg.Lifecycle.
 type ServeOut struct {
 	fx.Out
 
@@ -111,21 +106,17 @@ type ServeOut struct {
 	Serving Serving
 }
 
-// Serving is the server as a lifecycle.Service, also a lifecycle.Exiter.
+// Serving is the server as a lifecycle.Service and lifecycle.Exiter.
 //
-// Start mounts the registered procedures, binds the listener, and serves. It
+// Start mounts the registered procedures, binds the listener, and serves; it
 // returns lifecycle.ErrAlreadyRunning after a Start and lifecycle.ErrStopped
-// after Shutdown.
-//
-// Shutdown reports NOT_SERVING for readiness, keeps serving for the shutdown
-// delay so load balancers stop routing, then closes the listener and drains
-// requests. Its ctx bounds all of it, the delay included; later calls return
-// the first call's error.
+// after Shutdown. Shutdown turns readiness NOT_SERVING, waits the shutdown
+// delay, then drains requests, all within its ctx; later calls return the
+// first call's error.
 type Serving struct {
 	lifecycle.Service
 }
 
-// server is the listener, its routes, and its connect.Server.
 type server struct {
 	logger        *slog.Logger
 	shutdownDelay time.Duration
@@ -138,10 +129,9 @@ type server struct {
 	mu      sync.Mutex
 	started bool
 	stopped bool
-	// listener is set once Start binds it; a Start whose bind failed leaves
-	// it nil, and Shutdown then has nothing to drain.
+	// listener stays nil until Start binds it.
 	listener net.Listener
-	// exited closes when Serve returns, with exitErr set: nil after Shutdown.
+	// exited closes when Serve returns, after exitErr is set.
 	exited  chan struct{}
 	exitErr error
 
@@ -155,16 +145,8 @@ var (
 	_ lifecycle.Exiter  = (*server)(nil)
 )
 
-// NewServer creates the ConnectRPC server. It serves HTTP/1.1 and unencrypted
-// HTTP/2 (h2c), accepts the Connect, gRPC, and gRPC-Web protocols, and keeps
-// connect-go's default 4 MiB limit per received message.
-//
-// It registers grpc.health.v1.Health for Kubernetes gRPC probes and gateway
-// health checks: readiness, the empty service name, is SERVING from start
-// until shutdown begins; LivenessService is SERVING while the process runs.
-//
-// Every RPC but health checks continues the caller's trace from its
-// traceparent header, or starts one, before the Carrier logs it.
+// NewServer creates the server over HTTP/1.1 and h2c with connect-go's default 4
+// MiB message limit.
 func NewServer(
 	option Option,
 	logger *slog.Logger,
@@ -177,8 +159,6 @@ func NewServer(
 	tracing, err := otelconnect.NewServerInterceptor(
 		otelconnect.WithTracerProvider(tracerProvider),
 		otelconnect.WithPropagator(telemetry.Propagator),
-		// The gateway owns the trust boundary for external traffic; inside it
-		// a caller's span is the parent, so one trace spans services.
 		otelconnect.WithTrustRemote(),
 		otelconnect.WithoutMetrics(),
 		otelconnect.WithFilter(func(_ context.Context, spec connect.Spec) bool {
@@ -190,7 +170,6 @@ func NewServer(
 	}
 	health := grpchealth.NewStaticChecker(LivenessService)
 	health.SetStatus("", grpchealth.StatusNotServing)
-	// The tracing interceptor is outermost, so the Carrier logs inside the span.
 	registry := connect.NewServer(tracing, NewCarrier(logger).Intercept())
 	grpchealth.Register(registry, health)
 
@@ -282,16 +261,16 @@ func (s *server) drain(ctx context.Context) error {
 	return nil
 }
 
-// Exited returns a channel closed once the server stops serving, through
-// Shutdown or on its own; nil before Start.
+// Exited returns a channel closed once the server stops serving, or nil before
+// Start.
 func (s *server) Exited() <-chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.exited
 }
 
-// ExitErr returns why the server stopped serving once Exited is closed: nil
-// after Shutdown, the accept loop's error otherwise.
+// ExitErr returns the accept loop's error once Exited is closed, or nil after
+// Shutdown.
 func (s *server) ExitErr() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -315,9 +294,8 @@ func (s *server) Registry() *connect.Server {
 	return s.registry
 }
 
-// mount routes every registered procedure, such as
-// "/user.private.v1.UserService/Create", to the connect.Server. Paths of
-// unregistered services get a 404.
+// mount routes every registered procedure to the connect.Server; other paths get
+// a 404.
 func (s *server) mount() {
 	connecthttp.Mount(s.mux, s.registry)
 	for spec := range s.registry.Specs() {

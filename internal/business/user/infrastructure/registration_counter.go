@@ -15,14 +15,12 @@ type registrationCounter struct {
 
 var _ eventhandler.RegistrationCounter = (*registrationCounter)(nil)
 
-// NewRegistrationCounter returns the MySQL writer of the daily registrations
-// read model, the user_registration_daily table.
+// NewRegistrationCounter returns the writer of the user_registration_daily read model.
 func NewRegistrationCounter(db *jimuxorm.DB) eventhandler.RegistrationCounter {
 	return &registrationCounter{db: db}
 }
 
-// Add counts one registration on day in the transaction of ctx, creating the
-// day's row on its first registration.
+// Add counts one registration on day in ctx's transaction.
 func (c *registrationCounter) Add(ctx context.Context, day time.Time) error {
 	session, err := c.db.Session(ctx)
 	if err != nil {

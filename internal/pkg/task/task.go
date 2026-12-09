@@ -1,9 +1,16 @@
 // Package task provides the shared runtime of internal tasks on asynq and
 // Redis: the task.Enqueuer that Application code enqueues through, the
-// task.Registrar and schema registry that bounded contexts bind their Task
-// Handlers to, and the worker that runs them. pkg.Lifecycle runs the worker
-// through Working; the client closes in its Fx stop hook, after the Relay,
-// whose must-run handlers enqueue through it, has shut down.
+// task.Registrar and schema registry that bounded contexts bind Task Handlers
+// to with task.Bind, and the worker that runs them.
+//
+// Every enqueued task carries the trace of its Enqueue ctx. Every bound
+// handler continues that trace under a span of its own, logs its outcome
+// through the ctx's logger, and turns a panic into an error; see "Middleware"
+// in package task.
+//
+// pkg.Lifecycle runs the worker through Working; the client closes in its Fx
+// stop hook afterwards, once the Relay, whose must-run handlers enqueue
+// through it, has shut down.
 package task
 
 import (
@@ -24,13 +31,13 @@ import (
 	"go.uber.org/fx"
 )
 
-// Config configures the task client and worker. Durations use Go syntax.
+// Config configures the task client and worker; durations use Go syntax.
 type Config struct {
 	Redis RedisConfig `json:"redis" toml:"redis" yaml:"redis"`
 	// Concurrency is how many tasks the worker runs at once.
 	Concurrency int `json:"concurrency" toml:"concurrency" yaml:"concurrency"`
-	// ShutdownTimeout is how long the worker's shutdown waits for running
-	// tasks; a task still running then returns to its queue and runs again.
+	// ShutdownTimeout is how long shutdown waits for running tasks; one still
+	// running then returns to its queue and runs again.
 	ShutdownTimeout string `json:"shutdown-timeout" toml:"shutdown-timeout" yaml:"shutdown-timeout"`
 }
 
@@ -67,9 +74,8 @@ func (c Config) parse() (time.Duration, error) {
 	return shutdownTimeout, nil
 }
 
-// Working is the task worker as a lifecycle.Service: Start pings Redis and
-// returns once the worker fetches tasks; Shutdown stops fetching and waits
-// for the running tasks up to the configured shutdown-timeout.
+// Working is the task worker as a lifecycle.Service; Start pings Redis and
+// Shutdown waits up to ShutdownTimeout for running tasks.
 type Working struct {
 	lifecycle.Service
 }
@@ -84,10 +90,7 @@ type Out struct {
 	Working   Working
 }
 
-// NewTask creates the task client and worker on one Redis server. Every task
-// enqueued carries the trace of its Enqueue ctx, and every handler bound
-// through Registrar continues that trace under a span of its own, logs its
-// outcome, and turns a panic into an error; see "Middleware" in package task.
+// NewTask creates the task client and worker on one Redis server.
 func NewTask(
 	fxLifecycle fx.Lifecycle,
 	config Config,
@@ -107,7 +110,6 @@ func NewTask(
 		Queues:          map[string]int{"default": 1},
 		ShutdownTimeout: shutdownTimeout,
 		Logger:          jimuasynq.NewLogger(taskLogger),
-		// Handlers log through the ctx's logger, as Message Handlers do.
 		BaseContext: func() context.Context {
 			return logging.NewContext(context.Background(), taskLogger)
 		},

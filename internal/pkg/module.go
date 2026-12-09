@@ -15,8 +15,7 @@ import (
 	"go.uber.org/fx"
 )
 
-// Module provides the shared resources and runtimes. Lifecycle runs the
-// runtimes.
+// Module provides the shared resources and runtimes.
 var Module = fx.Module(
 	"internal.pkg",
 	fx.Provide(telemetry.NewTracerProvider),

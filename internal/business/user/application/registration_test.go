@@ -19,8 +19,7 @@ func createAlice(requestID string) application.CreateUser {
 	}
 }
 
-// Intent: a retried registration, such as one whose reply was lost, returns
-// the first registration's User instead of registering a second one.
+// A retried registration, such as one whose reply was lost, returns the first one's User.
 func TestCreateUserReplaysARetriedRequest(t *testing.T) {
 	repository := &repositoryFake{}
 	dispatcher := &dispatcherFake{}
@@ -30,7 +29,6 @@ func TestCreateUserReplaysARetriedRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Normalization makes this the same name and email.
 	retry := createAlice("request-1")
 	retry.Email = " ALICE@example.com "
 	retry.Password = "another-pass"
@@ -50,8 +48,7 @@ func TestCreateUserReplaysARetriedRequest(t *testing.T) {
 	}
 }
 
-// Intent: a request ID the client reuses for another User is rejected, so a
-// client bug cannot return one User's registration as another's.
+// Rejects a request ID reused for another User.
 func TestCreateUserRejectsARequestIDReusedForAnotherUser(t *testing.T) {
 	repository := &repositoryFake{}
 	app, _ := newApplication(t, repository, &dispatcherFake{})
@@ -70,8 +67,7 @@ func TestCreateUserRejectsARequestIDReusedForAnotherUser(t *testing.T) {
 	}
 }
 
-// Intent: a registration that rolled back leaves its request ID free, so the
-// client's retry registers the User rather than waiting out a lease.
+// A rolled-back registration leaves its request ID free for the retry.
 func TestCreateUserRetriesARolledBackRequest(t *testing.T) {
 	repository := &repositoryFake{saveErr: errors.New("database unavailable")}
 	app, driver := newApplication(t, repository, &dispatcherFake{})
@@ -88,8 +84,7 @@ func TestCreateUserRetriesARolledBackRequest(t *testing.T) {
 	}
 }
 
-// Intent: an invalid registration is rejected before the Guard records its
-// request ID, so the corrected request may reuse the ID.
+// An invalid registration is rejected before the Guard records its request ID.
 func TestCreateUserRejectsInvalidInputBeforeTakingTheRequestID(t *testing.T) {
 	repository := &repositoryFake{}
 	app, _ := newApplication(t, repository, &dispatcherFake{})
@@ -104,10 +99,7 @@ func TestCreateUserRejectsInvalidInputBeforeTakingTheRequestID(t *testing.T) {
 	}
 }
 
-// Intent: after a commit whose outcome is unknown, a retry neither
-// registers again nor fails as new: it is told to wait while the lease is
-// held, and once the lease has run out on a registration that did not
-// commit, it registers the User.
+// After an unknown commit outcome, a retry waits while the lease is held and registers the User once it runs out.
 func TestCreateUserRetryAfterAnUnknownCommitOutcome(t *testing.T) {
 	driver := new(transactiontest.Driver)
 	manager, err := transaction.NewManager(driver)

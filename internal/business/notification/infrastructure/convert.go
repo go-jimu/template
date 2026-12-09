@@ -8,8 +8,8 @@ import (
 	"github.com/samber/oops"
 )
 
-// errCorruptNotification means a stored row does not restore a valid
-// WelcomeNotification: a server fault, not the caller's invalid input.
+// errCorruptNotification marks a stored row that is not a valid
+// WelcomeNotification, a server fault rather than invalid input.
 var errCorruptNotification = errors.New("stored welcome notification is invalid")
 
 func notificationToDO(notification *domain.WelcomeNotification) *welcomeNotificationDO {
@@ -38,7 +38,6 @@ func notificationFromDO(data *welcomeNotificationDO) (*domain.WelcomeNotificatio
 	if data.Version < 1 {
 		return nil, oops.With("notification_id", data.ID).With("version", data.Version).Wrap(errCorruptNotification)
 	}
-	// The validation error keeps its text but not its identity.
 	if err := notification.Validate(); err != nil {
 		return nil, oops.With("notification_id", data.ID).
 			With("validation_error", err.Error()).

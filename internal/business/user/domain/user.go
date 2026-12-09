@@ -1,9 +1,9 @@
 // Package domain holds the User Aggregate, its Domain Events, and its write
 // Repository.
 //
-// The Outbox stores a Domain Event as JSON until the Relay runs its records,
-// so an event's json tags are a contract: add fields, and keep existing names
-// decodable.
+// The Outbox stores Domain Events as JSON until the Relay runs them, so an
+// event's json tags are a stored contract: add fields, and keep existing
+// names decodable.
 package domain
 
 import (
@@ -25,8 +25,8 @@ const (
 var validate = validator.New()
 
 // User is the Aggregate Root for identity, profile, and credential rules. Its
-// fields are exported for Infrastructure's explicit conversion; other layers
-// change a User through its methods.
+// fields are exported for Infrastructure's conversion; other layers change a
+// User through its methods.
 type User struct {
 	ID             string `validate:"required,uuid"`
 	Name           string `validate:"required,max=24"`
@@ -36,9 +36,7 @@ type User struct {
 	Events         event.Collection
 }
 
-// NewUser registers a User: it trims name, trims and lowercases email, and
-// records UserCreated. It returns ErrInvalidPassword for a password outside
-// 8 to 72 bytes and ErrInvalidUser for any other invalid data.
+// NewUser registers a User with a trimmed name and a trimmed, lowercased email and records UserCreated, returning ErrInvalidPassword for a password outside 8 to 72 bytes and ErrInvalidUser for other invalid data.
 func NewUser(name, password, email string) (*User, error) {
 	name = strings.TrimSpace(name)
 	email = strings.ToLower(strings.TrimSpace(email))
@@ -72,9 +70,7 @@ func NewUser(name, password, email string) (*User, error) {
 	return user, nil
 }
 
-// ChangePassword verifies the current password before replacing it, and
-// records PasswordChanged. It returns ErrPasswordMismatch or
-// ErrInvalidPassword and leaves the User unchanged on either.
+// ChangePassword replaces the password after verifying the current one and records PasswordChanged, returning ErrPasswordMismatch or ErrInvalidPassword with the User unchanged.
 func (u *User) ChangePassword(currentPassword, newPassword string) error {
 	if err := bcrypt.CompareHashAndPassword(u.HashedPassword, []byte(currentPassword)); err != nil {
 		return ErrPasswordMismatch

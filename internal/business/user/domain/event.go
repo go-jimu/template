@@ -13,8 +13,7 @@ const (
 	EventKindPasswordChanged event.Kind = "user.password-changed"
 )
 
-// UserCreated records that a User was registered. Its json tags are a stored
-// contract (see the package doc).
+// UserCreated records that a User was registered.
 type UserCreated struct {
 	UserID     string    `json:"user_id"`
 	Name       string    `json:"name"`
@@ -28,9 +27,8 @@ func (UserCreated) Kind() event.Kind { return EventKindUserCreated }
 // Key implements event.Keyed, so the events of one User are handled in order.
 func (e UserCreated) Key() string { return e.UserID }
 
-// PasswordChanged records that a User replaced their password: the fact
-// alone, without the credential. Its json tags are a stored contract (see the
-// package doc).
+// PasswordChanged records that a User replaced their password, without the
+// credential.
 type PasswordChanged struct {
 	UserID     string    `json:"user_id"`
 	OccurredAt time.Time `json:"occurred_at"`

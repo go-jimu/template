@@ -11,8 +11,8 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Intent: the shipped defaults load and validate, and the Fx graph wires
-// every constructor, without connecting to MySQL or Kafka.
+// The shipped defaults validate, and the Fx graph wires every constructor
+// without connecting to its backends.
 func TestDefaultsWireTheApplication(t *testing.T) {
 	option := loadOption(t, "../../configs/server")
 	if err := validate(option); err != nil {
@@ -23,8 +23,8 @@ func TestDefaultsWireTheApplication(t *testing.T) {
 	}
 }
 
-// Intent: the Kubernetes Secret replaces defaults.yml whole, so it carries
-// every section the server validates at start.
+// The Kubernetes Secret, which replaces defaults.yml whole, validates as the
+// server does.
 func TestKubernetesSecretConfigValidates(t *testing.T) {
 	raw, err := os.ReadFile("../../deployments/kubernetes/secret.yaml")
 	if err != nil {
@@ -58,7 +58,7 @@ func loadOption(t *testing.T, dir string) Option {
 	return option
 }
 
-// validate runs the checks each component's constructor runs at start.
+// validate runs each component's start-time configuration check.
 func validate(option Option) error {
 	return errors.Join(
 		option.MySQL.Validate(),

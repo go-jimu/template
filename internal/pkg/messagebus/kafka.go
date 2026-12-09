@@ -1,6 +1,13 @@
-// Package messagebus provides the shared Kafka runtime of Integration
-// Messages. NewKafka owns the client; pkg.Lifecycle runs the consumer through
-// Consuming, so the consumer stops before the client closes.
+// Package messagebus provides the shared runtime of Integration Messages: the
+// Kafka publisher and consumer on one client, and the Inbox.
+//
+// pkg.Lifecycle runs the consumer through Consuming; the client closes in its
+// Fx stop hook afterwards, once the Relay, whose must-run handlers publish
+// through it, has shut down. Closing it leaves the consumer group, so a
+// rolling deploy reassigns partitions at once.
+//
+// Tracing: a publish injects the publisher's traceparent into the record
+// headers, and a handler continues the producer's trace.
 package messagebus
 
 import (
@@ -31,20 +38,18 @@ type Option struct {
 	ConsumerGroup string   `json:"consumer-group" toml:"consumer-group" yaml:"consumer-group"`
 	Topics        []string `json:"topics" toml:"topics" yaml:"topics"`
 	// FailurePolicy is retry or drop. retry handles a failed message again in
-	// place, after a backoff and before the rest of its partition, for up to
-	// RetryMaxElapsed, then drops it; a message no retry can fix, marked
-	// message.ErrPermanent or panicking its handler, it drops at once. drop
-	// commits every failed message and moves on at once.
+	// place, before the rest of its partition, for up to RetryMaxElapsed, then
+	// drops it; it drops a message marked message.ErrPermanent or panicking
+	// its handler at once. drop commits every failed message at once.
 	FailurePolicy string `json:"failure-policy" toml:"failure-policy" yaml:"failure-policy"`
 	// RetryMaxElapsed is how long retry keeps a failing message at the head
-	// of its partition, such as "10m": size it to the dependency outage the
-	// partition should ride out. Required with failure-policy retry.
+	// of its partition, sized to the outage it should ride out; required with
+	// retry.
 	RetryMaxElapsed string `json:"retry-max-elapsed" toml:"retry-max-elapsed" yaml:"retry-max-elapsed"`
-	// HandlerTimeout bounds one handling of one message, such as "5s".
+	// HandlerTimeout bounds one handling of one message.
 	HandlerTimeout string `json:"handler-timeout" toml:"handler-timeout" yaml:"handler-timeout"`
-	// MaxPollRecords caps the records of one batch. A batch must finish
-	// within the 60s rebalance timeout, so MaxPollRecords × HandlerTimeout
-	// stays below it.
+	// MaxPollRecords caps one batch; MaxPollRecords × HandlerTimeout stays
+	// below the 60s rebalance timeout.
 	MaxPollRecords int `json:"max-poll-records" toml:"max-poll-records" yaml:"max-poll-records"`
 }
 
@@ -52,8 +57,7 @@ const (
 	failurePolicyRetry = "retry"
 	failurePolicyDrop  = "drop"
 
-	// rebalanceTimeout is set on the client: the consumer holds a rebalance
-	// until its batch ends.
+	// rebalanceTimeout is how long the consumer holds a rebalance for its batch.
 	rebalanceTimeout = 60 * time.Second
 )
 
@@ -63,13 +67,11 @@ func (o Option) Validate() error {
 	return err
 }
 
-// parsedOption holds an Option's validated durations.
 type parsedOption struct {
 	handlerTimeout  time.Duration
 	retryMaxElapsed time.Duration
 }
 
-// parse validates o and returns its parsed durations.
 func (o Option) parse() (parsedOption, error) {
 	timeout, err := o.handlerTimeoutOf()
 	if err != nil {
@@ -89,7 +91,7 @@ func (o Option) parse() (parsedOption, error) {
 	return parsed, nil
 }
 
-// handlerTimeoutOf validates o but RetryMaxElapsed, and returns the parsed
+// handlerTimeoutOf validates every field but RetryMaxElapsed and returns the
 // handler timeout.
 func (o Option) handlerTimeoutOf() (time.Duration, error) {
 	if len(o.Brokers) == 0 {
@@ -147,21 +149,17 @@ type KafkaOut struct {
 	Consuming       Consuming
 }
 
-// Consuming is the Kafka consumer as a lifecycle.Service, also a
-// lifecycle.Exiter. Start returns once the consumer reached a broker; it
-// exits on its own on a fatal poll error. Shutdown polls no more and lets the
-// running handlers finish and commit; when its ctx ends first, the handlers
-// are canceled and their records left for redelivery.
+// Consuming is the Kafka consumer as a lifecycle.Service and lifecycle.Exiter.
+//
+// Start returns once the consumer reached a broker; it exits on its own on a
+// fatal poll error. Shutdown lets running handlers finish and commit; when
+// its ctx ends first, their records are left for redelivery.
 type Consuming struct {
 	lifecycle.Service
 }
 
-// NewKafka creates the go-jimu Kafka publisher and consumer on one client,
-// which it pings on start and closes on stop.
-//
-// The client carries trace context in the record headers (kotel): a publish
-// injects the publisher's traceparent, and the consumer's handlers continue
-// the producer's trace.
+// NewKafka creates the publisher and consumer on one client, which it pings on
+// start and closes on stop.
 func NewKafka(
 	fxLifecycle fx.Lifecycle,
 	option Option,
@@ -204,10 +202,6 @@ func NewKafka(
 		return KafkaOut{}, oops.With("operation", "kafka.consumer.create").Wrap(err)
 	}
 
-	// Closing the client leaves the consumer group, so a rolling deploy
-	// reassigns this member's partitions at once instead of after the session
-	// timeout. It closes in this stop hook, after pkg.Lifecycle has shut the
-	// Relay down, because must-run handlers publish through it.
 	fxLifecycle.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
 			if err := client.Ping(ctx); err != nil {
@@ -221,8 +215,6 @@ func NewKafka(
 		},
 	})
 
-	// Run's ctx carries values only, the handlers' logger: Shutdown stops the
-	// consumer.
 	consuming := lifecycle.Adapt("messagebus.kafka", consumer,
 		lifecycle.WithRunContext(func() context.Context {
 			return logging.NewContext(context.Background(), kafkaLogger)
@@ -236,9 +228,7 @@ func NewKafka(
 	}, nil
 }
 
-// tracingHooks are the kgo hooks that carry trace context in record headers:
-// a publish injects traceparent, and a fetched record gets the producer's
-// trace on record.Context.
+// tracingHooks returns the kgo hooks that carry trace context in record headers.
 func tracingHooks(tracerProvider trace.TracerProvider, option Option) []kgo.Hook {
 	return kotel.NewKotel(kotel.WithTracer(kotel.NewTracer(
 		kotel.TracerProvider(tracerProvider),
@@ -248,8 +238,8 @@ func tracingHooks(tracerProvider trace.TracerProvider, option Option) []kgo.Hook
 	))).Hooks()
 }
 
-// continueRecordTrace makes a record's handlers continue the trace kotel
-// extracted from its headers onto record.Context.
+// continueRecordTrace makes a record's handlers continue the trace kotel put on
+// record.Context.
 func continueRecordTrace(ctx context.Context, record *kgo.Record) context.Context {
 	return otelobs.ContinueTrace(ctx, record.Context)
 }
@@ -259,18 +249,20 @@ func failurePolicy(name string, maxElapsed time.Duration) jimukafka.FailurePolic
 		return jimukafka.RetryPolicy(jimukafka.RetryConfig{
 			UnlimitedAttempts: true,
 			MaxElapsed:        maxElapsed,
-			// A message that panics its handler panics it on every attempt.
-			Retryable: func(failure jimukafka.Error) bool {
-				return jimukafka.DefaultRetryable(failure) && !errors.Is(failure.Err, jimukafka.ErrHandlerPanic)
-			},
+			Retryable:         retryable,
 		})
 	}
 	return jimukafka.DropAndCommitPolicy()
 }
 
-// loggingSubscriber wraps every subscribed handler in message.Logging, so the
-// runtime records each handled message at Debug. A failure is logged by the
-// consumer, at Warn for a retry and Error for a dropped message.
+// retryable keeps the default classification but gives up on a handler panic,
+// which recurs on every attempt.
+func retryable(failure jimukafka.Error) bool {
+	return jimukafka.DefaultRetryable(failure) && !errors.Is(failure.Err, jimukafka.ErrHandlerPanic)
+}
+
+// loggingSubscriber wraps every handler in message.Logging, which records each
+// handled message at Debug.
 type loggingSubscriber struct {
 	subscriber message.Subscriber
 	logger     *slog.Logger

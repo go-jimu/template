@@ -86,8 +86,8 @@ var welcomeAlice = application.RequestWelcomeNotification{
 	Reference: "message-1",
 }
 
-// Intent: a request commits the message record, the notification, and its
-// event together, and a redelivered message requests nothing more.
+// A request commits in one transaction, and a redelivered message requests
+// nothing more.
 func TestRequestWelcomeNotificationOncePerMessage(t *testing.T) {
 	h := newHarness(t)
 	for range 2 {
@@ -113,8 +113,7 @@ func requestedID(t *testing.T, h harness) string {
 	return h.dispatcher.events[0].(domain.WelcomeNotificationRequested).NotificationID
 }
 
-// Intent: a delivery reaches the Recipient under the notification's ID and
-// is recorded; a repeated task delivers nothing more.
+// A delivery is recorded, and a repeated task delivers nothing more.
 func TestSendWelcomeNotificationDeliversOnce(t *testing.T) {
 	h := newHarness(t)
 	id := requestedID(t, h)

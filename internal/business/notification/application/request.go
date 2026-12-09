@@ -6,30 +6,23 @@ import (
 	"github.com/go-jimu/template/internal/business/notification/domain"
 )
 
-// welcomeRequestConsumer names RequestWelcomeNotification among the Inbox's
-// consumers: the messages it records are deduplicated under it.
 const welcomeRequestConsumer = "notification.request-welcome"
 
-// Recipient is whoever a notification is addressed to, in Notification's
-// own language rather than that of the context that triggered it.
+// Recipient is whom a notification is addressed to.
 type Recipient struct {
 	Address     string
 	DisplayName string
 }
 
-// RequestWelcomeNotification is the command to welcome a new Recipient.
+// RequestWelcomeNotification is the command to welcome a new Recipient;
+// Reference is the upstream message ID, the Inbox's deduplication key.
 type RequestWelcomeNotification struct {
 	Recipient Recipient
-	// Reference identifies the upstream message that triggered the
-	// notification, the same on every redelivery of it. The Inbox
-	// deduplicates by it.
 	Reference string
 }
 
-// RequestWelcomeNotification requests one Welcome Notification per
-// Reference. A Reference the Inbox already holds is a redelivery: it returns
-// nil and requests nothing. It returns domain.ErrInvalidNotification for
-// data no retry can fix.
+// RequestWelcomeNotification requests one notification per Reference, returning
+// nil for a redelivery and domain.ErrInvalidNotification for invalid data.
 func (a *Application) RequestWelcomeNotification(ctx context.Context, cmd RequestWelcomeNotification) error {
 	notification, err := domain.NewWelcomeNotification(domain.Recipient{
 		Address:     cmd.Recipient.Address,

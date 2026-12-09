@@ -33,9 +33,8 @@ type probeEvent struct{}
 
 func (probeEvent) Kind() event.Kind { return "probe" }
 
-// entryPoint is a fake entry point: it records its start and shutdown, checks
-// that the best-effort dispatcher accepts events on both, and exits on its
-// own when told to.
+// entryPoint records its start and shutdown, checks the best-effort dispatcher
+// accepts events on both, and exits on its own when told to.
 type entryPoint struct {
 	name       string
 	journal    *journal
@@ -98,9 +97,8 @@ func (j *journal) snapshot() ([]string, []error) {
 	return slices.Clone(j.entries), slices.Clone(j.errs)
 }
 
-// newLifecycle builds pkg.Lifecycle over a real best-effort dispatcher,
-// Outbox, idempotency Guard, and Inbox, on in-memory stores, and three fake
-// entry points.
+// newLifecycle builds pkg.Lifecycle over real dispatchers, Guard, and Inbox on
+// in-memory stores, with fake entry points.
 func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal) {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -144,9 +142,8 @@ func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal
 
 var _ lifecycle.Exiter = (*entryPoint)(nil)
 
-// Intent: the best-effort dispatcher runs before the entry points start and
-// until they have shut down, and the entry points start in order and shut
-// down in reverse.
+// The best-effort dispatcher outlives the entry points, which start in order and
+// shut down in reverse.
 func TestLifecycleOrdersTheRuntimes(t *testing.T) {
 	app, _, _, record := newLifecycle(t)
 	app.RequireStart()
@@ -165,8 +162,8 @@ func TestLifecycleOrdersTheRuntimes(t *testing.T) {
 	}
 }
 
-// Intent: a runtime that stops serving on its own shuts the process down
-// with a failing exit code, and the others still shut down in order.
+// A runtime that stops on its own shuts the process down with a failing exit
+// code, the others still in order.
 func TestLifecycleShutsDownWhenARuntimeExits(t *testing.T) {
 	app, _, server, record := newLifecycle(t)
 	app.RequireStart()

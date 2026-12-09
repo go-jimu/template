@@ -1,7 +1,5 @@
 // Package infrastructure implements the User context's ports on MySQL through
-// xorm: the write Repository with optimistic locking, the QueryRepository,
-// and the daily registrations counter. Data Objects are separate types,
-// converted explicitly in convert.go.
+// xorm. Data Objects are separate types, converted explicitly in convert.go.
 package infrastructure
 
 import (
@@ -22,8 +20,7 @@ type userRepository struct {
 
 var _ domain.Repository = (*userRepository)(nil)
 
-// NewUserRepository creates the MySQL domain.Repository. Its statements run in
-// the use case's transaction when there is one.
+// NewUserRepository creates the MySQL domain.Repository, whose statements join the use case's transaction.
 func NewUserRepository(db *jimuxorm.DB) domain.Repository {
 	return &userRepository{db: db}
 }

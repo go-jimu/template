@@ -1,10 +1,6 @@
--- Intent: store the WelcomeNotification Aggregate: one row per welcome owed
---   to a registered person, pending until delivered, then sent. Rows are read
---   by primary key only.
--- Compatibility: creates a new table; apply it, and 005, before deploying the
---   code that consumes UserRegisteredV1 into it.
--- Reversal: DROP TABLE `welcome_notification`; pending welcomes are lost,
---   and delivery tasks still queued then fail as unknown notifications.
+-- Intent: store the WelcomeNotification Aggregate.
+-- Compatibility: new table; apply with 005 before code that consumes UserRegisteredV1.
+-- Reversal: DROP TABLE `welcome_notification`, losing pending welcomes.
 CREATE TABLE `welcome_notification` (
   `id` varchar(36) NOT NULL COMMENT 'Notification UUIDv7',
   `recipient_address` varchar(254) NOT NULL COMMENT 'Recipient email address',

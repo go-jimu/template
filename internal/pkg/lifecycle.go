@@ -18,32 +18,27 @@ import (
 	"go.uber.org/fx"
 )
 
-// Lifecycle runs the process's runtimes, the components that run work, in one
-// lifecycle.Group that one Fx hook starts and shuts down. List it after every
-// bounded-context module, so their handlers are bound before the runtimes
-// start.
+// Lifecycle runs the process's runtimes in one lifecycle.Group that one Fx
+// hook starts and shuts down; list it after every bounded-context module, so
+// handlers are bound before the runtimes start.
 //
-// The Group starts the runtimes in this order, and shuts the started ones down
-// in reverse when one fails to start:
+// Start order, reversed on shutdown and on a failed start:
 //
-//  1. The best-effort dispatcher, so the Outbox can hand it the events of the
-//     first commit.
-//  2. The Relay, so the records of the first requests are handed to it at
-//     commit.
+//  1. The best-effort dispatcher, which the Outbox hands committed events.
+//  2. The Relay.
 //  3. The purge loops of the idempotency Guard and the Inbox.
-//  4. The entry points: the Kafka consumer, once it reached a broker, the task
-//     worker, once it reached Redis, then the ConnectRPC server. A task
-//     scheduler added later belongs here.
+//  4. The entry points: the Kafka consumer, the task worker, then the
+//     ConnectRPC server.
 //
-// Shutdown runs them in reverse and lets each finish its running work: a
-// record or message left unfinished stays for the next instance or
-// redelivery, and only the best-effort dispatcher loses work when time runs
-// out. A runtime that stops serving on its own shuts the process down.
+// Shutdown lets each runtime finish its running work; unfinished records and
+// messages wait for the next instance or redelivery, and only the best-effort
+// dispatcher can lose work. A runtime that stops serving on its own shuts the
+// process down. A purge loop's Run ctx carries values only; Shutdown stops it.
 //
-// Shared resources, such as the MySQL pool, the Kafka client, the task
-// client, and the TracerProvider, stay in their constructors' Fx hooks, which start before
-// the Group and stop after it. The Group and the Fx hooks share one deadline,
-// fx.StopTimeout, so their timeouts add up; see "Shutdown" in README.md.
+// Shared resources, such as the MySQL pool, the Kafka and task clients, and
+// the TracerProvider, stay in their constructors' Fx hooks, which start
+// before the Group and stop after it, within the same fx.StopTimeout; see
+// "Shutdown" in README.md.
 var Lifecycle = fx.Module(
 	"internal.lifecycle",
 	fx.Invoke(func(
@@ -71,17 +66,14 @@ var Lifecycle = fx.Module(
 		if err := errors.Join(
 			group.Add("eventbus", bestEffort),
 			group.AddRunner("outbox", relay,
-				// Run's ctx carries values only: Shutdown stops the Relay.
 				lifecycle.WithRunContext(func() context.Context {
 					return logging.NewContext(context.Background(), relayLogger)
 				})),
 			group.AddRunner("idempotency", guard,
-				// Run's ctx carries values only: Shutdown stops the purge loop.
 				lifecycle.WithRunContext(func() context.Context {
 					return logging.NewContext(context.Background(), guardLogger)
 				})),
 			group.AddRunner("inbox", messages,
-				// Run's ctx carries values only: Shutdown stops the purge loop.
 				lifecycle.WithRunContext(func() context.Context {
 					return logging.NewContext(context.Background(), inboxLogger)
 				})),

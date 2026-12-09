@@ -30,8 +30,7 @@ func (discardingDispatcher) Dispatch(context.Context, event.Event) error      { 
 func (discardingDispatcher) DispatchAll(context.Context, []event.Event) error { return nil }
 func (discardingDispatcher) Close(context.Context) error                      { return nil }
 
-// newApplication builds the real Application over an in-memory Inbox and a
-// recording Repository.
+// newApplication builds the Application over an in-memory Inbox.
 func newApplication(t *testing.T) (*application.Application, *repositoryFake) {
 	t.Helper()
 	manager, err := transaction.NewManager(new(transactiontest.Driver))

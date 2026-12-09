@@ -12,9 +12,8 @@ import (
 	"testing"
 )
 
-// Intent: a comment pointer into the README, a quoted heading followed by
-// "in README.md", names a heading the README has, so README edits cannot
-// leave it dangling.
+// Every comment that points to a README section by its quoted heading names
+// an existing heading.
 func TestCommentPointersNameReadmeSections(t *testing.T) {
 	readme, err := os.ReadFile("../README.md")
 	if err != nil {
@@ -121,8 +120,8 @@ func TestEntrypointsImportModulesNotBusinessInternals(t *testing.T) {
 	}
 }
 
-// Intent: the shared runtime serves every bounded context and knows none, so
-// a context's packages and generated contracts stay out of internal/pkg.
+// The shared runtime in internal/pkg imports no bounded context and no
+// generated contract.
 func TestSharedRuntimeImportsNoBusinessOrContracts(t *testing.T) {
 	module := readModulePath(t)
 	err := filepath.WalkDir("pkg", func(path string, entry fs.DirEntry, walkErr error) error {
@@ -245,8 +244,6 @@ func forbiddenBusinessImport(module, contextName, layer, subpackage, imported st
 		if strings.HasPrefix(imported, module+"/internal/pkg/") {
 			return "Application may not import shared runtime adapters"
 		}
-		// The one generated contract Application builds is its own context's
-		// task payload, in application/task.
 		if taskContext, ok := taskContractContext(module, imported); ok && taskContext == contextName && subpackage != "task" {
 			return "only application/task builds the context's task payloads"
 		}
@@ -254,8 +251,6 @@ func forbiddenBusinessImport(module, contextName, layer, subpackage, imported st
 			!strings.HasPrefix(imported, module+"/gen/"+contextName+"/task/") {
 			return "Application may not import generated contracts; Transport and Infrastructure translate them"
 		}
-		// The Inbox deduplicates consumed messages inside a use case's own
-		// Within, through JoinTx; it publishes nothing.
 		if imported == "github.com/go-jimu/components/message" ||
 			(strings.HasPrefix(imported, "github.com/go-jimu/components/message/") &&
 				imported != "github.com/go-jimu/components/message/inbox") ||
@@ -297,8 +292,8 @@ func forbiddenBusinessImport(module, contextName, layer, subpackage, imported st
 	return ""
 }
 
-// taskContractContext returns the context of a generated gen/<context>/task
-// package, a context's internal task payloads.
+// taskContractContext returns the context owning a generated
+// gen/<context>/task package.
 func taskContractContext(module, imported string) (string, bool) {
 	relativeImport, ok := strings.CutPrefix(imported, module+"/gen/")
 	if !ok {
@@ -311,8 +306,8 @@ func taskContractContext(module, imported string) (string, bool) {
 	return parts[0], true
 }
 
-// isRPCContract reports imports of generated gen/<context>/private or
-// gen/<context>/public packages, the RPC contracts that Transport adapts.
+// isRPCContract reports whether imported is a generated private or public RPC
+// contract.
 func isRPCContract(module, imported string) bool {
 	relativeImport, ok := strings.CutPrefix(imported, module+"/gen/")
 	if !ok {

@@ -14,9 +14,7 @@ import (
 	"xorm.io/xorm"
 )
 
-// Intent: the migrations build outbox_records as the Store's own Schema
-// does: the same columns, types, collations, and indexes. A contrib release
-// that changes Schema fails here until a migration follows it.
+// The migrations build outbox_records as the contrib Store's own Schema does.
 func TestMySQLOutboxMigrationsMatchStoreSchema(t *testing.T) {
 	engine := newMySQLEngine(t)
 	db, err := jimuxorm.New(engine)
@@ -38,9 +36,7 @@ func TestMySQLOutboxMigrationsMatchStoreSchema(t *testing.T) {
 	}
 }
 
-// Intent: the migrations build idempotency_records as the Store's own Schema
-// does. A contrib release that changes Schema fails here until a migration
-// follows it.
+// The migrations build idempotency_records as the contrib Store's own Schema does.
 func TestMySQLIdempotencyMigrationsMatchStoreSchema(t *testing.T) {
 	engine := newMySQLEngine(t)
 	db, err := jimuxorm.New(engine)
@@ -62,8 +58,7 @@ func TestMySQLIdempotencyMigrationsMatchStoreSchema(t *testing.T) {
 	}
 }
 
-// describeTable lists table's collation, columns, and indexes from
-// information_schema, one per line, leaving out names and comments.
+// describeTable lists table's collation, columns, and indexes, one per line, without names or comments.
 func describeTable(t *testing.T, engine *xorm.Engine, table string) string {
 	t.Helper()
 	queries := []string{

@@ -41,11 +41,7 @@ func (p publishedMessages) Publish(ctx context.Context, m message.Message) error
 	return nil
 }
 
-// Intent: registration commits the User, its outbox records, and its request's
-// replay snapshot together, and a retry of the request replays it; the Relay
-// publishes UserRegisteredV1 under a stable message ID; and a rolled back
-// registration transaction leaves neither User nor outbox record. The handler runs under a span of
-// its own on the registration's trace.
+// Registration commits the User, its outbox records, and its replay snapshot together, and the Relay publishes UserRegisteredV1 under a stable message ID on the registration's trace.
 func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	engine := newMySQLEngine(t)
 	db, err := jimuxorm.New(engine)
@@ -102,7 +98,6 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		_ = bestEffort.Shutdown(closeCtx)
 	})
 
-	// The first registration and the ID its message was published under.
 	var registered domain.UserCreated
 	var registeredID string
 
@@ -115,8 +110,6 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// A retry, as after a lost reply, replays the registration: the
-		// count and record checks below see one registration.
 		retried, err := app.CreateUser(requestCtx, command)
 		if err != nil {
 			t.Fatal(err)
@@ -153,8 +146,6 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		if got.span.TraceID() != request.SpanContext().TraceID() {
 			t.Fatalf("handler trace = %s, want the registration's %s", got.span.TraceID(), request.SpanContext().TraceID())
 		}
-		// The registration commits inside the Guard's execution span, so the
-		// handler runs under it, on the registration's trace.
 		handled := endedSpan(t, recorder, got.span.SpanID())
 		executed := endedSpan(t, recorder, handled.Parent().SpanID())
 		if handled.Name() != "event.outbox.handle" || executed.Name() != "idempotency.execute" ||
@@ -168,8 +159,6 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		default:
 		}
 
-		// The count handler's record is done in the transaction that
-		// counted the registration, once.
 		var countRecordID string
 		if _, err = engine.SQL("SELECT id FROM outbox_records WHERE handler = ?", counts.Name()).Get(&countRecordID); err != nil {
 			t.Fatal(err)
@@ -209,7 +198,6 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		if _, err = engine.SQL("SELECT COUNT(*) FROM outbox_records").Get(&records); err != nil {
 			t.Fatal(err)
 		}
-		// One record per must-run handler, publication and count.
 		if records != 2 {
 			t.Fatalf("outbox records = %d, want only the committed registration's 2", records)
 		}
@@ -223,7 +211,7 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 			t.Fatal(err)
 		}
 		select {
-		case <-published: // UserRegisteredV1 of the new User
+		case <-published:
 		case <-time.After(10 * time.Second):
 			t.Fatal("UserRegisteredV1 was not published")
 		}
@@ -244,7 +232,6 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		}
 	})
 
-	// Last: the extra records would change the counts above.
 	t.Run("a registration dispatched again is published under the same message ID", func(t *testing.T) {
 		if registeredID == "" {
 			t.Skip("the first registration was not published")
@@ -283,8 +270,7 @@ func waitForStatus(t *testing.T, engine *xorm.Engine, recordID string, want outb
 	}
 }
 
-// endedSpan waits for the span with id to end: the Relay ends a handler's
-// span after Handle returns.
+// endedSpan waits for the span with id to end, since the Relay ends a handler's span after Handle returns.
 func endedSpan(t *testing.T, recorder *tracetest.SpanRecorder, id trace.SpanID) sdktrace.ReadOnlySpan {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)

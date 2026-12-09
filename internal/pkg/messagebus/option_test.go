@@ -22,7 +22,7 @@ func TestOptionValidate(t *testing.T) {
 	}
 	drop := valid
 	drop.FailurePolicy = "drop"
-	drop.RetryMaxElapsed = "" // only retry uses it
+	drop.RetryMaxElapsed = ""
 	if err := drop.Validate(); err != nil {
 		t.Fatalf("Validate() with failure-policy drop error = %v", err)
 	}
@@ -35,7 +35,6 @@ func TestOptionValidate(t *testing.T) {
 		{name: "client id", mutate: func(option *messagebus.Option) { option.ClientID = "" }},
 		{name: "consumer group", mutate: func(option *messagebus.Option) { option.ConsumerGroup = "" }},
 		{name: "topics", mutate: func(option *messagebus.Option) { option.Topics = nil }},
-		// dlq was removed with the retry topics in contrib message/kafka v0.5.0.
 		{name: "failure policy dlq", mutate: func(option *messagebus.Option) { option.FailurePolicy = "dlq" }},
 		{name: "retry max elapsed missing", mutate: func(option *messagebus.Option) { option.RetryMaxElapsed = "" }},
 		{name: "retry max elapsed zero", mutate: func(option *messagebus.Option) { option.RetryMaxElapsed = "0s" }},
@@ -43,8 +42,6 @@ func TestOptionValidate(t *testing.T) {
 		{name: "handler timeout invalid", mutate: func(option *messagebus.Option) { option.HandlerTimeout = "soon" }},
 		{name: "handler timeout zero", mutate: func(option *messagebus.Option) { option.HandlerTimeout = "0s" }},
 		{name: "max poll records zero", mutate: func(option *messagebus.Option) { option.MaxPollRecords = 0 }},
-		// A partition's records run one after another, so a full batch of
-		// slow records must still end within the 60s rebalance timeout.
 		{name: "batch exceeds rebalance timeout", mutate: func(option *messagebus.Option) {
 			option.HandlerTimeout = "6s"
 			option.MaxPollRecords = 10

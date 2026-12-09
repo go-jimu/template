@@ -36,8 +36,8 @@ func (d *deliveryFake) DeliverWelcome(context.Context, application.Welcome) erro
 	return nil
 }
 
-// Intent: a task delivers its notification, and one naming no notification
-// fails permanently, so the worker archives it instead of retrying.
+// A task delivers its notification, and one naming no notification fails
+// permanently.
 func TestSendWelcomeHandler(t *testing.T) {
 	notification, err := domain.NewWelcomeNotification(
 		domain.Recipient{Address: "alice@example.com", DisplayName: "Alice"}, "message-1")

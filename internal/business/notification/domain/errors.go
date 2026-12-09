@@ -2,14 +2,10 @@ package domain
 
 import "errors"
 
+// Errors of the Notification domain.
 var (
-	// ErrNotificationNotFound means the requested WelcomeNotification does
-	// not exist.
-	ErrNotificationNotFound = errors.New("welcome notification not found")
-	// ErrConcurrentModification means a stale Aggregate version was saved.
+	ErrNotificationNotFound   = errors.New("welcome notification not found")
 	ErrConcurrentModification = errors.New("welcome notification was modified concurrently")
-	// ErrInvalidNotification means notification data breaks an invariant.
-	ErrInvalidNotification = errors.New("invalid welcome notification")
-	// ErrAlreadySent means the notification was already delivered.
-	ErrAlreadySent = errors.New("welcome notification was already sent")
+	ErrInvalidNotification    = errors.New("invalid welcome notification")
+	ErrAlreadySent            = errors.New("welcome notification was already sent")
 )

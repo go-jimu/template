@@ -9,8 +9,7 @@ import (
 	"xorm.io/xorm/log"
 )
 
-// Intent: xorm reports through Error the failures it swallows rather than
-// returns, so they reach the log at Error under the default info level.
+// Failures xorm reports through Error reach the log at Error.
 func TestXormSlogReportsErrorsAtErrorLevel(t *testing.T) {
 	var logs bytes.Buffer
 	logger := NewXormSlog(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelInfo})))
@@ -29,7 +28,7 @@ func TestXormSlogReportsErrorsAtErrorLevel(t *testing.T) {
 	}
 }
 
-// Intent: Level reports the most verbose level the handler enables.
+// Level reports the most verbose level the handler enables.
 func TestXormSlogLevelIsTheLowestEnabledLevel(t *testing.T) {
 	for _, tc := range []struct {
 		enabled slog.Level
@@ -47,8 +46,7 @@ func TestXormSlogLevelIsTheLowestEnabledLevel(t *testing.T) {
 	}
 }
 
-// Intent: ShowSQL with no argument turns SQL logging on, as xorm's own
-// loggers do, instead of panicking.
+// ShowSQL with no argument turns SQL logging on instead of panicking.
 func TestXormSlogShowSQL(t *testing.T) {
 	logger := NewXormSlog(slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)))
 	logger.ShowSQL(false)
@@ -61,7 +59,7 @@ func TestXormSlogShowSQL(t *testing.T) {
 	}
 }
 
-// Intent: xorm's records name their component as every other runtime's do.
+// xorm's records name their component.
 func TestXormSlogNamesItsComponent(t *testing.T) {
 	var logs bytes.Buffer
 	NewXormSlog(slog.New(slog.NewJSONHandler(&logs, nil))).Info("ping")

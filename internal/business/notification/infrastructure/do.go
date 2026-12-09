@@ -2,8 +2,7 @@ package infrastructure
 
 import "github.com/go-jimu/template/internal/pkg/database"
 
-// welcomeNotificationDO is a row of welcome_notification. Its tags quote each
-// column name, so xorm reads none of them as a feature keyword.
+// welcomeNotificationDO is a row of welcome_notification.
 type welcomeNotificationDO struct {
 	ID               string             `xorm:"'id' pk"`
 	RecipientAddress string             `xorm:"'recipient_address'"`

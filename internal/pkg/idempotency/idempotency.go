@@ -1,8 +1,7 @@
-// Package idempotency builds the Guard of the business database: the
-// idempotency.Guard that write use cases taking a client request ID run
-// through, its records kept in idempotency_records beside the business tables
-// so a use case's writes and its replay snapshot commit together.
-// pkg.Lifecycle runs its purge loop.
+// Package idempotency builds the idempotency.Guard that write use cases
+// taking a client request ID run through. Its records live in
+// idempotency_records beside the business tables, so a use case's writes and
+// its replay snapshot commit together. pkg.Lifecycle runs its purge loop.
 package idempotency
 
 import (
@@ -20,23 +19,20 @@ import (
 	"github.com/samber/oops"
 )
 
-// Config configures the Guard. Durations use Go syntax.
+// Config configures the Guard; durations use Go syntax.
 type Config struct {
-	// Owner names this instance in record leases, at most 191 bytes. Empty
-	// means the hostname, the pod name in Kubernetes.
+	// Owner names this instance in record leases, at most 191 bytes; empty
+	// means the hostname.
 	Owner string `json:"owner" toml:"owner" yaml:"owner"`
-	// Lease bounds one execution: its ctx ends there, and a retry may then
-	// reclaim the record and run the use case again.
+	// Lease bounds one execution; a retry after it may run the use case again.
 	Lease string `json:"lease" toml:"lease" yaml:"lease"`
-	// Retention is how long a completed record replays its response: a
-	// retry after it runs the use case again.
+	// Retention is how long a completed record replays its response.
 	Retention string `json:"retention" toml:"retention" yaml:"retention"`
 	// PurgeInterval is how often expired records are deleted.
 	PurgeInterval string `json:"purge-interval" toml:"purge-interval" yaml:"purge-interval"`
 }
 
-// maxOwnerLength is the width of idempotency_records.owner; a longer owner
-// fails every Acquire.
+// maxOwnerLength is the width of idempotency_records.owner.
 const maxOwnerLength = 191
 
 type policy struct {
@@ -78,9 +74,8 @@ func (c Config) parse() (policy, error) {
 	return p, nil
 }
 
-// NewGuard creates the Guard over db: its Store is the contrib xorm store of
-// idempotency_records, and transactor, db's own, runs the use cases of
-// idempotency.DoWithin. observer traces each execution.
+// NewGuard creates the Guard over idempotency_records, running
+// idempotency.DoWithin use cases in transactor and tracing each with observer.
 func NewGuard(
 	config Config,
 	db *jimuxorm.DB,

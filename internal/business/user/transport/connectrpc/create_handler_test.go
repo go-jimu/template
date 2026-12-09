@@ -46,8 +46,7 @@ func (discardingDispatcher) Dispatch(context.Context, event.Event) error      { 
 func (discardingDispatcher) DispatchAll(context.Context, []event.Event) error { return nil }
 func (discardingDispatcher) Close(context.Context) error                      { return nil }
 
-// newCreateClient serves UserService over a real Application, Guard, and
-// in-memory idempotency store.
+// newCreateClient serves UserService over a real Application and Guard on an in-memory store.
 func newCreateClient(t *testing.T, repository domain.Repository) userv1connect.UserServiceClient {
 	t.Helper()
 	manager, err := transaction.NewManager(new(transactiontest.Driver))
@@ -74,8 +73,7 @@ func createRequest(requestID string) *userv1.CreateRequest {
 	}
 }
 
-// Intent: a registration without a UUID request_id is rejected before it
-// reaches the Application, since a retry could not be told apart from it.
+// A registration without a UUID request_id is rejected before it reaches the Application.
 func TestCreateRequiresAUUIDRequestID(t *testing.T) {
 	repository := &savingRepository{}
 	client := newCreateClient(t, repository)
@@ -90,8 +88,7 @@ func TestCreateRequiresAUUIDRequestID(t *testing.T) {
 	}
 }
 
-// Intent: a retry carrying the same UUID in another written form, such as
-// upper case, replays the registration instead of making a second User.
+// A retry carrying the same UUID in upper case replays the registration.
 func TestCreateReplaysARetryOfTheSameUUID(t *testing.T) {
 	repository := &savingRepository{}
 	client := newCreateClient(t, repository)

@@ -10,19 +10,7 @@ import (
 	"github.com/go-jimu/template/internal/business/user/domain"
 )
 
-// mapError translates an Application error into the Connect error sent to the
-// client. Outcomes the client can act on carry the error's message; any other
-// error becomes CodeInternal with a fixed message. The original error stays
-// the cause, never sent but visible to errors.Is and the interceptor's log.
-//
-// Transaction outcomes and context ends carry a fixed message, since they
-// wrap the driver's or the network's error, such as a dial address. An
-// unknown commit outcome is matched first: a commit cut short by a canceled
-// ctx may still have committed. A request with a request ID retries with the
-// same ID, which replays it if it committed; any other request checks before
-// it retries. A request whose request ID is held, by a running request or by
-// a lease outliving an unknown outcome, or whose lease ran out mid-request,
-// is aborted: the same request retried later replays or runs again.
+// mapError translates an Application error into a Connect error that sends only messages the client can act on, matching an unknown commit outcome before a context end, since a canceled commit may have committed.
 func mapError(err error) error {
 	switch {
 	case errors.Is(err, transaction.ErrOutcomeUnknown):
@@ -51,8 +39,7 @@ func mapError(err error) error {
 	}
 }
 
-// publicError sends err's message to the client under code and keeps err as
-// the cause, so its fields reach the log.
+// publicError sends err's message to the client under code, keeping err as the cause for the log.
 func publicError(code connect.Code, err error) *connect.Error {
 	return connect.NewError(code, err.Error()).WithCause(err)
 }

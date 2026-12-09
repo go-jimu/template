@@ -15,12 +15,8 @@ import (
 	"go.uber.org/fx/fxtest"
 )
 
-// Intent: statements traced through the engine join the caller's trace as
-// children of its span, transaction steps included, with the SQL text but
-// never an argument value; a statement with arguments shows as prepare and
-// statement execution, without the empty span of the connection attempt the
-// driver declines; statements with no span in their ctx, the startup ping
-// included, record nothing.
+// Statements join the caller's span with their SQL text and no argument values,
+// without declined-attempt spans, and record nothing without a caller span.
 func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 	ctx := context.Background()
 	container, err := mysql.Run(ctx, "mysql:8.4",

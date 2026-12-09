@@ -47,10 +47,8 @@ func TestCarrierLogsReturnedErrorOnceAtTheOuterBoundary(t *testing.T) {
 	}
 }
 
-// Intent: an RPC failure is logged at the level of what it means for the
-// service: Info for an outcome the client caused, such as an unknown id, Warn
-// for a transient dependency failure, and Error for a server fault, so error
-// alerts mean a fault.
+// The Carrier logs a failed RPC at Info, Warn, or Error by what its code means
+// for the service.
 func TestCarrierLevelsFailuresByCode(t *testing.T) {
 	tests := []struct {
 		code connect.Code
@@ -94,7 +92,7 @@ func TestCarrierLevelsFailuresByCode(t *testing.T) {
 	}
 }
 
-// Intent: a recovered panic is a fault, logged at Error.
+// The Carrier logs a recovered panic at Error.
 func TestCarrierLogsPanicAsError(t *testing.T) {
 	var logs bytes.Buffer
 	interceptor := sharedconnectrpc.NewCarrier(slog.New(slog.NewJSONHandler(&logs, nil))).Intercept()(
@@ -109,9 +107,8 @@ func TestCarrierLogsPanicAsError(t *testing.T) {
 	}
 }
 
-// Intent: the client sees only the fixed message of an internal error, but
-// the log records its cause with the fields attached where it entered, so an
-// operator can diagnose the fault.
+// The client sees an internal error's fixed message while the log records its
+// cause and fields.
 func TestCarrierLogsTheCauseBehindAConnectError(t *testing.T) {
 	var logs bytes.Buffer
 	interceptor := sharedconnectrpc.NewCarrier(slog.New(slog.NewJSONHandler(&logs, nil))).Intercept()(

@@ -1,18 +1,13 @@
-// Package publication is the User context's outbound Integration Message
-// adapter: Bind lists the messages the context publishes, and each
-// translation turns a Domain Event into one of them.
+// Package publication translates the User context's Domain Events into its
+// Integration Messages. Bind binds each translation to the Outbox as a
+// must-run handler, which publishes until Publish succeeds under a message ID
+// the consumer's Inbox deduplicates by.
 //
-// Bind binds each translation to the Outbox with publish.Bind, as a must-run
-// handler. The Relay runs it on the stored event and publishes the message
-// through message.Publisher until Publish succeeds, under a message ID the
-// consumer's Inbox deduplicates by. A translation sets FactID when the event
-// carries the identity of its fact, so the Inbox also drops the fact
-// dispatched again; see "Message ID" in package publish.
-//
-// A translation runs again on every retry, and on records written by an older
-// version, so it is a function of the event alone: it reads no clock, and a
-// field an older event lacks reads as its zero value. Which fields leave the
-// context is the published contract's decision, in proto/user/integration.
+// A translation runs again on every retry and on records an older version
+// wrote, so it reads the event alone: no clock, and a missing field reads as
+// its zero value. It sets FactID when the event identifies its fact, so the
+// Inbox also drops the fact dispatched twice; see "Message ID" in package
+// publish.
 package publication
 
 import (
@@ -26,16 +21,15 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// PasswordChangedHandler is the stable name of the must-run handler that
-// publishes PasswordChangedV1; it keys the handler's outbox records.
+// PasswordChangedHandler keys the outbox records of the handler that
+// publishes PasswordChangedV1.
 const PasswordChangedHandler = "user.publish-password-changed"
 
-// UserRegisteredHandler is the stable name of the must-run handler that
-// publishes UserRegisteredV1; it keys the handler's outbox records.
+// UserRegisteredHandler keys the outbox records of the handler that
+// publishes UserRegisteredV1.
 const UserRegisteredHandler = "user.publish-user-registered"
 
-// Bind binds every Integration Message the User context publishes, one line
-// each, to the Relay, which publishes them through publisher.
+// Bind binds every Integration Message the User context publishes to the Relay, which publishes through publisher.
 func Bind(relay *outbox.Outbox, publisher message.Publisher) error {
 	return errors.Join(
 		publish.Bind(relay, UserRegisteredHandler, publisher, UserRegistered),
@@ -43,9 +37,7 @@ func Bind(relay *outbox.Outbox, publisher message.Publisher) error {
 	)
 }
 
-// UserRegistered translates UserCreated into UserRegisteredV1, keyed by the
-// User so one User's messages keep their order. A User registers once, so
-// its ID identifies the fact.
+// UserRegistered translates UserCreated into UserRegisteredV1, keyed by the User and identified by its ID, since a User registers once.
 func UserRegistered(created domain.UserCreated) publish.Outgoing {
 	return publish.Outgoing{
 		FactID: created.UserID,
@@ -60,9 +52,7 @@ func UserRegistered(created domain.UserCreated) publish.Outgoing {
 	}
 }
 
-// PasswordChanged translates PasswordChanged into PasswordChangedV1, keyed by
-// the User so one User's messages keep their order. A User changes its
-// password many times and the event carries no version, so it sets no FactID.
+// PasswordChanged translates PasswordChanged into PasswordChangedV1, keyed by the User and without a FactID, since a User changes its password many times.
 func PasswordChanged(changed domain.PasswordChanged) publish.Outgoing {
 	return publish.Outgoing{
 		Payload: &userintegrationv1.PasswordChangedV1{

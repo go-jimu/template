@@ -1,16 +1,7 @@
--- Intent: store the idempotency records of write requests that carry a client
---   request ID, such as UserService.Create's request_id: one row per scope and
---   key, holding the lease of the running request and then its response
---   snapshot until expires_at. idx_expires_at serves the Guard's purge. Scopes,
---   keys, and owners compare byte for byte (utf8mb4_0900_bin). This is the
---   schema of contrib/idempotency/xorm Store.Schema; change both together.
---   Personal data: a registration's fingerprint is an unsalted SHA-256 of
---   the name and email, and its response the User ID; both go with the
---   purge after idempotency.retention.
--- Compatibility: creates a new table; deploy it before code that registers
---   through the Guard, whose every Create otherwise fails.
--- Reversal: DROP TABLE `idempotency_records`; retries of requests sent before
---   the drop then run again instead of replaying.
+-- Intent: store idempotency records of requests that carry a request ID.
+--   Mirrors contrib/idempotency/xorm Store.Schema; change both together.
+-- Compatibility: new table; apply before code that registers through the Guard.
+-- Reversal: DROP TABLE `idempotency_records`; earlier requests then run again on retry.
 CREATE TABLE `idempotency_records` (
   scope       VARCHAR(191) NOT NULL,
   idem_key    VARCHAR(191) NOT NULL,

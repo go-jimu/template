@@ -50,9 +50,7 @@ func TestConvertCopiesPasswordHash(t *testing.T) {
 	}
 }
 
-// Intent: a stored row that does not restore a valid User is a server fault:
-// it never matches domain.ErrInvalidUser, which the transport sends to the
-// client as its own invalid argument.
+// A stored row that does not restore a valid User never matches domain.ErrInvalidUser.
 func TestUserFromDORejectsCorruptRowsAsServerFaults(t *testing.T) {
 	for _, tc := range []struct {
 		name string

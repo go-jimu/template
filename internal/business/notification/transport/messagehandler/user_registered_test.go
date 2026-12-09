@@ -15,8 +15,8 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Intent: a valid message requests one Welcome Notification under its
-// message ID, and its redelivery requests none more.
+// A valid message requests one notification under its message ID, however
+// often it is delivered.
 func TestUserRegisteredHandlerRequestsOneWelcomePerMessage(t *testing.T) {
 	payload := &userintegrationv1.UserRegisteredV1{
 		UserId:     "user-1",
@@ -69,9 +69,7 @@ func TestUserRegisteredHandlerRejectsIncompleteContract(t *testing.T) {
 	}
 }
 
-// Intent: every way a payload breaks the published contract fails the same on
-// redelivery, so the error matches message.ErrPermanent and the consumer does
-// not retry it.
+// Every published-contract violation matches message.ErrPermanent.
 func TestUserRegisteredHandlerMarksContractViolationsPermanent(t *testing.T) {
 	valid := func() *userintegrationv1.UserRegisteredV1 {
 		return &userintegrationv1.UserRegisteredV1{

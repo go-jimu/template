@@ -29,9 +29,7 @@ func TestMapErrorHidesInternalMessageAndPreservesCause(t *testing.T) {
 	}
 }
 
-// Intent: a request that ends with its ctx reaches the client as canceled or
-// deadline exceeded, without the text of the error that carried it, such as
-// a dial error naming the database address.
+// A request that ends with its ctx reaches the client as canceled or deadline exceeded, without the wrapped error's text.
 func TestMapErrorContextEndsHideTheCarrier(t *testing.T) {
 	for name, tc := range map[string]struct {
 		err  error
@@ -55,9 +53,7 @@ func TestMapErrorContextEndsHideTheCarrier(t *testing.T) {
 	}
 }
 
-// Intent: a transaction outcome reaches the client as a code it can act on,
-// without the driver's message, and an unknown commit outcome is never
-// reported as a plain cancellation the client would retry blindly.
+// A transaction outcome reaches the client as an actionable code, and an unknown commit outcome never as a cancellation.
 func TestMapErrorTransactionOutcomes(t *testing.T) {
 	driverErr := errors.New("Error 1213: Deadlock found when trying to get lock")
 	for name, tc := range map[string]struct {

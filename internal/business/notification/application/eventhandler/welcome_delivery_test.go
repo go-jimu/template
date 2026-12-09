@@ -20,8 +20,8 @@ func (e *enqueuerFake) Enqueue(_ context.Context, t task.Task, _ ...task.Enqueue
 	return e.err
 }
 
-// Intent: the delivery task is enqueued under the notification's ID, and a
-// task already held under it counts as scheduled, so the Relay stops.
+// The delivery task is enqueued under the notification's ID, and a held task
+// counts as scheduled.
 func TestWelcomeDeliverySchedulerEnqueuesOncePerNotification(t *testing.T) {
 	enqueuer := &enqueuerFake{err: task.ErrDuplicate}
 	requested := domain.WelcomeNotificationRequested{NotificationID: "notification-1"}

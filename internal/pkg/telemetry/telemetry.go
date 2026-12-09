@@ -1,14 +1,17 @@
 // Package telemetry starts OpenTelemetry tracing for the process: W3C trace
 // context propagation, and a TracerProvider that always creates trace and
 // span IDs but exports spans only when an OTLP endpoint is configured. The
-// trace ID is what correlates logs across RPCs, Domain Events, Kafka, and
-// services, and there is no separate request ID.
+// trace ID correlates logs across RPCs, Domain Events, Kafka, tasks, and
+// services; there is no separate request ID.
 //
-// Configuration is the standard OpenTelemetry environment: OTEL_SERVICE_NAME
-// and OTEL_RESOURCE_ATTRIBUTES name the service, OTEL_TRACES_SAMPLER picks
-// the sampler (parent-based always-on by default), and
-// OTEL_EXPORTER_OTLP_ENDPOINT or OTEL_EXPORTER_OTLP_TRACES_ENDPOINT turns
-// export over OTLP/HTTP on.
+// Configuration is the standard OpenTelemetry environment:
+// OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES name the service and win
+// over the default name, OTEL_TRACES_SAMPLER picks the sampler (parent-based
+// always-on by default), and OTEL_EXPORTER_OTLP_ENDPOINT or
+// OTEL_EXPORTER_OTLP_TRACES_ENDPOINT turns on export over OTLP/HTTP.
+//
+// The TracerProvider is also the OpenTelemetry global; components that trace
+// take it as a dependency, so it shuts down after them.
 package telemetry
 
 import (
@@ -31,32 +34,26 @@ import (
 // defaultServiceName names the service when OTEL_SERVICE_NAME is not set.
 const defaultServiceName = "go-jimu-template"
 
-// Propagator is the trace context propagation every adapter uses: W3C
-// traceparent and tracestate.
+// Propagator is the W3C trace context propagation every adapter uses.
 var Propagator propagation.TextMapPropagator = propagation.TraceContext{}
 
-// ObservePropagator is Propagator for the go-jimu runtimes: the Outbox stores
-// the dispatching request's trace context in its records, and the best-effort
-// dispatcher carries it to its handlers.
+// ObservePropagator is Propagator for the go-jimu runtimes, which carry a
+// request's trace context to later handler runs.
 var ObservePropagator observe.Propagator = otelobs.NewPropagator(Propagator)
 
-// NewObserver returns the go-jimu runtimes' observe.Observer: one span per
-// Domain Event handler run, such as "event.outbox.handle", under the span of
-// the dispatching request, recording the outcome and, for the Outbox, the
-// record and attempt.
+// NewObserver returns the go-jimu runtimes' observe.Observer, which records one
+// span per handler run.
 func NewObserver(tracerProvider trace.TracerProvider) observe.Observer {
 	return otelobs.NewTraceObserver(tracerProvider)
 }
 
-// NewTracerProvider creates the process TracerProvider, also set as the
-// OpenTelemetry global with Propagator. Its stop hook flushes and shuts it
-// down; components that trace take the provider as a dependency, so it is
-// built before them and shut down after them.
+// NewTracerProvider creates the process TracerProvider and flushes it in its
+// stop hook.
 func NewTracerProvider(lifecycle fx.Lifecycle) (trace.TracerProvider, error) {
 	ctx := context.Background()
 	res, err := resource.New(ctx,
 		resource.WithAttributes(attribute.String("service.name", defaultServiceName)),
-		resource.WithFromEnv(), // OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES win
+		resource.WithFromEnv(),
 		resource.WithTelemetrySDK(),
 	)
 	if err != nil {

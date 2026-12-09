@@ -1,4 +1,4 @@
-// Package taskhandler adapts the Notification context's internal tasks into
+// Package taskhandler adapts the Notification context's tasks into
 // Application commands.
 package taskhandler
 
@@ -14,9 +14,7 @@ import (
 	"github.com/samber/oops"
 )
 
-// SendWelcomeHandler delivers one Welcome Notification per task. The
-// Notification module binds Handle with task.Bind, which registers the
-// payload type and hands Handle only that type.
+// SendWelcomeHandler delivers one Welcome Notification per task.
 type SendWelcomeHandler struct {
 	application *application.Application
 }
@@ -26,11 +24,8 @@ func NewSendWelcomeHandler(application *application.Application) *SendWelcomeHan
 	return &SendWelcomeHandler{application: application}
 }
 
-// Handle delegates once to Application.SendWelcomeNotification. A task
-// without a notification ID, or naming none that exists, fails the same way
-// on every attempt, so its error wraps task.ErrPermanent and the worker
-// archives it at once; any other error, such as a failed delivery, is
-// retried by the worker.
+// Handle delivers the notification, wrapping task.ErrPermanent around a missing
+// or unknown ID so the worker archives the task instead of retrying.
 func (h *SendWelcomeHandler) Handle(
 	ctx context.Context,
 	_ task.Task,
