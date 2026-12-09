@@ -1,10 +1,10 @@
 // Package eventbus builds the best-effort Domain Event dispatcher and picks the
 // event.Dispatcher use cases dispatch to: the Outbox when the outbox
-// capability is composed, which records events for must-run handlers in the
-// use case's transaction and hands every committed event on, otherwise the
-// best-effort dispatcher itself. Every handler run stays on the trace of the
-// request that raised the event, under a span of its own, and logs through the
-// ctx's logger.
+// capability is composed, which records events for must-run Event Handlers in
+// the use case's transaction and hands every committed event on, otherwise the
+// best-effort dispatcher itself. Every Event Handler run stays on the trace of
+// the request that raised the event, under a span of its own, and logs through
+// the ctx's logger.
 package eventbus
 
 import (
@@ -49,8 +49,8 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// NewBestEffort creates the in-memory dispatcher for handlers whose effect may
-// be lost, bound with event.Bind.
+// NewBestEffort creates the in-memory dispatcher for Event Handlers whose
+// effect may be lost, bound with event.Bind.
 func NewBestEffort(
 	config Config,
 	logger *slog.Logger,

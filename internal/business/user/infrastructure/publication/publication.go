@@ -1,7 +1,7 @@
 // Package publication translates the User context's Domain Events into its
 // Integration Messages. Bind binds each translation to the Outbox as a
-// must-run handler, which publishes until Publish succeeds under a message ID
-// the consumer's Inbox deduplicates by.
+// must-run Event Handler, which publishes until Publish succeeds under a
+// message ID the consumer's Inbox deduplicates by.
 //
 // A translation runs again on every retry and on records an older version
 // wrote, so it reads the event alone: no clock, and a missing field reads as
@@ -21,12 +21,12 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// PasswordChangedHandler keys the outbox records of the handler that
-// publishes PasswordChangedV1.
+// PasswordChangedHandler keys the outbox records of the must-run Event Handler
+// that publishes PasswordChangedV1.
 const PasswordChangedHandler = "user.publish-password-changed"
 
-// UserRegisteredHandler keys the outbox records of the handler that
-// publishes UserRegisteredV1.
+// UserRegisteredHandler keys the outbox records of the must-run Event Handler
+// that publishes UserRegisteredV1.
 const UserRegisteredHandler = "user.publish-user-registered"
 
 // Bind binds every Integration Message the User context publishes to the Relay, which publishes through publisher.

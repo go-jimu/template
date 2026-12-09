@@ -13,7 +13,7 @@ import (
 	"github.com/samber/oops"
 )
 
-// WelcomeDeliveryScheduler is the must-run Outbox handler that enqueues each
+// WelcomeDeliveryScheduler is the must-run Event Handler that enqueues each
 // requested notification's delivery task.
 type WelcomeDeliveryScheduler struct {
 	enqueuer task.Enqueuer
@@ -24,7 +24,7 @@ func NewWelcomeDeliveryScheduler(enqueuer task.Enqueuer) *WelcomeDeliverySchedul
 	return &WelcomeDeliveryScheduler{enqueuer: enqueuer}
 }
 
-// Name is the stable name that keys the handler's Outbox records.
+// Name is the stable name that keys the must-run Event Handler's Outbox records.
 func (*WelcomeDeliveryScheduler) Name() string { return "notification.schedule-welcome-delivery" }
 
 // Handle enqueues the delivery task, treating task.ErrDuplicate as already

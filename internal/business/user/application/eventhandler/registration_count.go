@@ -20,7 +20,7 @@ type RegistrationCounter interface {
 	Add(ctx context.Context, day time.Time) error
 }
 
-// RegistrationCountHandler is the must-run handler that counts Users
+// RegistrationCountHandler is the must-run Event Handler that counts Users
 // registered per UTC day. It adds the count and marks its outbox record done
 // in one transaction, so a rerun of a counted event changes nothing.
 type RegistrationCountHandler struct {
@@ -36,7 +36,7 @@ func NewRegistrationCountHandler(
 	return &RegistrationCountHandler{transactor: transactor, counter: counter}
 }
 
-// Name is the stable name that keys the handler's outbox records.
+// Name is the stable name that keys the must-run Event Handler's outbox records.
 func (*RegistrationCountHandler) Name() string { return "user.count-daily-registrations" }
 
 // Handle counts the registration on its UTC day, failing an event without a creation time with outbox.ErrPermanent.

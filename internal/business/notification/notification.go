@@ -17,7 +17,8 @@ import (
 	"go.uber.org/fx"
 )
 
-// Module provides the context and binds its Outbox, message, and task handlers.
+// Module provides the context and binds its must-run Event Handlers, Message
+// Handlers, and Task Handlers.
 var Module = fx.Module(
 	"business.notification",
 	fx.Provide(

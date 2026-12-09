@@ -9,7 +9,7 @@ import (
 )
 
 // XormSlog is the xorm log.Logger that writes through slog; its level is the
-// handler's, so SetLevel changes nothing.
+// slog handler's, so SetLevel changes nothing.
 type XormSlog struct {
 	logger *slog.Logger
 	isShow bool
@@ -63,7 +63,7 @@ func (l *XormSlog) Warnf(format string, v ...any) {
 	l.logger.Warn(fmt.Sprintf(format, v...))
 }
 
-// Level returns the most verbose level the handler enables, or LOG_OFF.
+// Level returns the most verbose level the slog handler enables, or LOG_OFF.
 func (l *XormSlog) Level() log.LogLevel {
 	for _, level := range []slog.Level{slog.LevelDebug, slog.LevelInfo, slog.LevelWarn, slog.LevelError} {
 		if l.logger.Enabled(context.TODO(), level) {

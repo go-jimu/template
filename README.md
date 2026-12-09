@@ -75,9 +75,10 @@ rest.
 
 ### Logging
 
-The ConnectRPC interceptor writes one access log per RPC; a handler logs only
-what its outcome does not show. Logs and `oops.With` hold IDs and outcomes,
-never payloads, headers, credentials, DSNs, emails, or names.
+The ConnectRPC interceptor writes one access log per RPC; an RPC, Event,
+Message, or Task Handler logs only what its outcome does not show. Logs and
+`oops.With` hold IDs and outcomes, never payloads, headers, credentials, DSNs,
+emails, or names.
 
 ## Domain model
 
@@ -120,8 +121,8 @@ authorizes access to its own resources in the Application.
 Every Integration Message leaves through the Outbox, at least once, under a
 message ID the consumer deduplicates by: the event's Delivery key, or the
 fact's own identity when the translation sets `FactID`. A message that must
-follow a handler's success is published from a Domain Event that handler
-dispatches with `outbox.MarkDone`.
+follow a must-run Event Handler's success is published from a Domain Event
+that handler dispatches with `outbox.MarkDone`.
 
 ### Failures
 

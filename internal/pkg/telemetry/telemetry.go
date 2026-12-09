@@ -38,11 +38,11 @@ const defaultServiceName = "go-jimu-template"
 var Propagator propagation.TextMapPropagator = propagation.TraceContext{}
 
 // ObservePropagator is Propagator for the go-jimu runtimes, which carry a
-// request's trace context to later handler runs.
+// request's trace context to later Event, Message, and Task Handler runs.
 var ObservePropagator observe.Propagator = otelobs.NewPropagator(Propagator)
 
 // NewObserver returns the go-jimu runtimes' observe.Observer, which records one
-// span per handler run.
+// span per Event, Message, or Task Handler run.
 func NewObserver(tracerProvider trace.TracerProvider) observe.Observer {
 	return otelobs.NewTraceObserver(tracerProvider)
 }

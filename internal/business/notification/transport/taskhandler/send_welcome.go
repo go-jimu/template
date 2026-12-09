@@ -19,7 +19,7 @@ type SendWelcomeHandler struct {
 	application *application.Application
 }
 
-// NewSendWelcomeHandler creates the SendWelcomeNotificationTaskV1 handler.
+// NewSendWelcomeHandler creates the SendWelcomeNotificationTaskV1 Task Handler.
 func NewSendWelcomeHandler(application *application.Application) *SendWelcomeHandler {
 	return &SendWelcomeHandler{application: application}
 }
