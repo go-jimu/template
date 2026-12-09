@@ -15,8 +15,6 @@ package task
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -56,20 +54,20 @@ func (c Config) Validate() error {
 
 func (c Config) parse() (time.Duration, error) {
 	if c.Redis.Addr == "" {
-		return 0, errors.New("task.redis.addr is required")
+		return 0, oops.New("task.redis.addr is required")
 	}
 	if c.Redis.DB < 0 {
-		return 0, errors.New("task.redis.db cannot be negative")
+		return 0, oops.New("task.redis.db cannot be negative")
 	}
 	if c.Concurrency < 1 {
-		return 0, errors.New("task.concurrency must be positive")
+		return 0, oops.New("task.concurrency must be positive")
 	}
 	shutdownTimeout, err := time.ParseDuration(c.ShutdownTimeout)
 	if err != nil {
 		return 0, oops.With("option", "task.shutdown-timeout").With("value", c.ShutdownTimeout).Wrap(err)
 	}
 	if shutdownTimeout <= 0 {
-		return 0, fmt.Errorf("task.shutdown-timeout must be positive")
+		return 0, oops.Errorf("task.shutdown-timeout must be positive")
 	}
 	return shutdownTimeout, nil
 }

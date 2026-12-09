@@ -23,20 +23,17 @@ func NewUserQueryRepository(engine *xorm.Engine) query.Repository {
 
 // Get returns one non-deleted User read model.
 func (r *userQueryRepository) Get(ctx context.Context, userID string) (query.User, error) {
+	errs := oops.With("user_id", userID)
 	data := new(userDO)
 	found, err := r.engine.Context(ctx).
 		Cols("id", "name", "email").
 		Where("id = ? AND deleted_at = 0", userID).
 		Get(data)
 	if err != nil {
-		return query.User{}, oops.With("operation", "user.query.get").
-			With("user_id", userID).
-			Wrap(err)
+		return query.User{}, errs.Wrap(err)
 	}
 	if !found {
-		return query.User{}, oops.With("operation", "user.query.get").
-			With("user_id", userID).
-			Wrap(domain.ErrUserNotFound)
+		return query.User{}, errs.Wrap(domain.ErrUserNotFound)
 	}
 	return userReadModelFromDO(data), nil
 }
@@ -54,10 +51,7 @@ func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter)
 	}
 	rows := make([]userDO, 0, filter.Limit+1)
 	if err := session.Desc("id").Limit(filter.Limit + 1).Find(&rows); err != nil {
-		return query.UserPage{}, oops.With("operation", "user.query.list").
-			With("after", filter.After).
-			With("limit", filter.Limit).
-			Wrap(err)
+		return query.UserPage{}, oops.With("after", filter.After, "limit", filter.Limit).Wrap(err)
 	}
 
 	page := query.UserPage{}

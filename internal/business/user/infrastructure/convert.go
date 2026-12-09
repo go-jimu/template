@@ -3,10 +3,11 @@ package infrastructure
 import (
 	"errors"
 
+	"github.com/samber/oops"
+
 	"github.com/go-jimu/components/event"
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/domain"
-	"github.com/samber/oops"
 )
 
 // errCorruptUser means a stored row does not restore a valid User: a server
@@ -25,10 +26,9 @@ func userToDO(user *domain.User) *userDO {
 
 // userFromDO restores a User, reporting an invalid row as errCorruptUser rather than domain.ErrInvalidUser.
 func userFromDO(data *userDO) (*domain.User, error) {
+	errs := oops.With("user_id", data.ID, "version", data.Version)
 	if data.Version < 1 {
-		return nil, oops.With("user_id", data.ID).
-			With("version", data.Version).
-			Wrap(errCorruptUser)
+		return nil, errs.Wrap(errCorruptUser)
 	}
 	user := &domain.User{
 		ID:             data.ID,
@@ -39,9 +39,7 @@ func userFromDO(data *userDO) (*domain.User, error) {
 		Events:         event.NewCollection(),
 	}
 	if err := user.Validate(); err != nil {
-		return nil, oops.With("user_id", data.ID).
-			With("validation_error", err.Error()).
-			Wrap(errCorruptUser)
+		return nil, errs.With("validation_error", err.Error()).Wrap(errCorruptUser)
 	}
 	return user, nil
 }

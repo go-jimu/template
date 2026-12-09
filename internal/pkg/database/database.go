@@ -19,8 +19,6 @@ package database
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"strconv"
@@ -54,25 +52,25 @@ type Option struct {
 // Validate checks the option before NewMySQLDriver opens the engine.
 func (o Option) Validate() error {
 	if o.Host == "" {
-		return errors.New("mysql host is required")
+		return oops.New("mysql host is required")
 	}
 	if o.Port < 1 || o.Port > 65535 {
-		return fmt.Errorf("mysql port %d is outside 1..65535", o.Port)
+		return oops.Errorf("mysql port %d is outside 1..65535", o.Port)
 	}
 	if o.User == "" {
-		return errors.New("mysql user is required")
+		return oops.New("mysql user is required")
 	}
 	if strings.Contains(o.User, ":") {
-		return errors.New("mysql user cannot contain ':'")
+		return oops.New("mysql user cannot contain ':'")
 	}
 	if o.Database == "" {
-		return errors.New("mysql database is required")
+		return oops.New("mysql database is required")
 	}
 	if o.MaxOpenConns < 0 || o.MaxIdleConns < 0 {
-		return errors.New("mysql connection limits cannot be negative")
+		return oops.New("mysql connection limits cannot be negative")
 	}
 	if o.MaxOpenConns > 0 && o.MaxIdleConns > o.MaxOpenConns {
-		return errors.New("mysql max_idle_conns cannot exceed max_open_conns")
+		return oops.New("mysql max_idle_conns cannot exceed max_open_conns")
 	}
 	if _, err := time.ParseDuration(o.MaxIdleTime); err != nil {
 		return oops.With("option", "max_idle_time").

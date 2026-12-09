@@ -20,7 +20,6 @@ package connectrpc
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -70,14 +69,14 @@ func (o Option) shutdownDelay() (time.Duration, error) {
 		return 0, oops.With("option", "shutdown-delay").With("value", o.ShutdownDelay).Wrap(err)
 	}
 	if delay < 0 {
-		return 0, fmt.Errorf("connectrpc shutdown-delay %q cannot be negative", o.ShutdownDelay)
+		return 0, oops.Errorf("connectrpc shutdown-delay %q cannot be negative", o.ShutdownDelay)
 	}
 	return delay, nil
 }
 
 func (o Option) validateAddress() error {
 	if strings.TrimSpace(o.Addr) == "" {
-		return errors.New("connectrpc addr is required")
+		return oops.New("connectrpc addr is required")
 	}
 	if _, err := net.ResolveTCPAddr("tcp", o.Addr); err != nil {
 		return oops.With("option", "addr").

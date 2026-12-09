@@ -39,8 +39,5 @@ func (h *SendWelcomeHandler) Handle(
 	if errors.Is(err, domain.ErrNotificationNotFound) {
 		err = fmt.Errorf("%w: %w", task.ErrPermanent, err)
 	}
-	if err != nil {
-		return oops.With("notification_id", id).Wrap(err)
-	}
-	return nil
+	return err
 }

@@ -42,8 +42,7 @@ func (*RegistrationCountHandler) Name() string { return "user.count-daily-regist
 // Handle counts the registration on its UTC day, failing an event without a creation time with outbox.ErrPermanent.
 func (h *RegistrationCountHandler) Handle(ctx context.Context, created domain.UserCreated) error {
 	if created.OccurredAt.IsZero() {
-		return oops.With("user_id", created.UserID).
-			Wrapf(outbox.ErrPermanent, "UserCreated has no occurred_at to count it on")
+		return oops.With("user_id", created.UserID).Wrapf(outbox.ErrPermanent, "UserCreated has no occurred_at to count it on")
 	}
 	day := RegistrationDay(created.OccurredAt)
 	return h.transactor.Within(ctx, func(ctx context.Context) error {

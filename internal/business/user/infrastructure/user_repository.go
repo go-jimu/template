@@ -5,7 +5,6 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"time"
 
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
@@ -27,9 +26,10 @@ func NewUserRepository(db *jimuxorm.DB) domain.Repository {
 
 // Get loads one non-deleted User Aggregate.
 func (r *userRepository) Get(ctx context.Context, userID string) (*domain.User, error) {
+	errs := oops.With("user_id", userID)
 	session, err := r.db.Session(ctx)
 	if err != nil {
-		return nil, oops.With("operation", "user.get").With("user_id", userID).Wrap(err)
+		return nil, errs.Wrap(err)
 	}
 	data := new(userDO)
 	found, err := session.
@@ -37,33 +37,24 @@ func (r *userRepository) Get(ctx context.Context, userID string) (*domain.User, 
 		Where("id = ? AND deleted_at = 0", userID).
 		Get(data)
 	if err != nil {
-		return nil, oops.With("operation", "user.get").
-			With("user_id", userID).
-			Wrap(err)
+		return nil, errs.Wrap(err)
 	}
 	if !found {
-		return nil, oops.With("operation", "user.get").
-			With("user_id", userID).
-			Wrap(domain.ErrUserNotFound)
+		return nil, errs.Wrap(domain.ErrUserNotFound)
 	}
-	user, err := userFromDO(data)
-	if err != nil {
-		return nil, oops.With("operation", "user.rehydrate").
-			With("user_id", userID).
-			Wrap(err)
-	}
-	return user, nil
+	return userFromDO(data)
 }
 
 // Save inserts a new User at version 1, or updates one whose version still
 // matches and increments it.
 func (r *userRepository) Save(ctx context.Context, user *domain.User) error {
 	if user == nil {
-		return oops.With("operation", "user.save").Wrap(errors.New("nil aggregate"))
+		return oops.New("save user: nil aggregate")
 	}
+	errs := oops.With("user_id", user.ID, "version", user.Version)
 	session, err := r.db.Session(ctx)
 	if err != nil {
-		return oops.With("operation", "user.save").With("user_id", user.ID).Wrap(err)
+		return errs.Wrap(err)
 	}
 	data := userToDO(user)
 	now := time.Now().UTC()
@@ -75,14 +66,10 @@ func (r *userRepository) Save(ctx context.Context, user *domain.User) error {
 		data.DeletedAt = database.NewTimestamp(database.UnixEpoch)
 		affected, err := session.Insert(data)
 		if err != nil {
-			return oops.With("operation", "user.insert").
-				With("user_id", user.ID).
-				Wrap(err)
+			return errs.Wrap(err)
 		}
 		if affected != 1 {
-			return oops.With("operation", "user.insert").
-				With("user_id", user.ID).
-				Wrap(sql.ErrNoRows)
+			return errs.Wrap(sql.ErrNoRows)
 		}
 		return nil
 	}
@@ -94,16 +81,10 @@ func (r *userRepository) Save(ctx context.Context, user *domain.User) error {
 		Where("id = ? AND version = ? AND deleted_at = 0", user.ID, user.Version).
 		Update(data)
 	if err != nil {
-		return oops.With("operation", "user.update").
-			With("user_id", user.ID).
-			With("version", user.Version).
-			Wrap(err)
+		return errs.Wrap(err)
 	}
 	if affected != 1 {
-		return oops.With("operation", "user.update").
-			With("user_id", user.ID).
-			With("version", user.Version).
-			Wrap(domain.ErrConcurrentModification)
+		return errs.Wrap(domain.ErrConcurrentModification)
 	}
 	return nil
 }

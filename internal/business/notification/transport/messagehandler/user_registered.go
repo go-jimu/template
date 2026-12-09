@@ -34,23 +34,15 @@ func (s *UserRegisteredHandler) Handle(
 	integrationMessage message.Message,
 	payload *userintegrationv1.UserRegisteredV1,
 ) error {
+	errs := oops.With("message_id", integrationMessage.ID(), "message_kind", string(integrationMessage.Kind()), "user_id", payload.GetUserId())
 	if payload.GetUserId() == "" || payload.GetName() == "" || payload.GetEmail() == "" {
-		return oops.With("message_id", integrationMessage.ID()).
-			With("message_kind", string(integrationMessage.Kind())).
-			With("user_id", payload.GetUserId()).
-			Wrapf(message.ErrPermanent, "invalid user registered payload")
+		return errs.Wrapf(message.ErrPermanent, "invalid user registered payload")
 	}
 	if payload.GetOccurredAt() == nil {
-		return oops.With("message_id", integrationMessage.ID()).
-			With("message_kind", string(integrationMessage.Kind())).
-			With("user_id", payload.GetUserId()).
-			Wrapf(message.ErrPermanent, "user registered occurrence time is required")
+		return errs.Wrapf(message.ErrPermanent, "user registered occurrence time is required")
 	}
 	if err := payload.GetOccurredAt().CheckValid(); err != nil {
-		return oops.With("message_id", integrationMessage.ID()).
-			With("message_kind", string(integrationMessage.Kind())).
-			With("user_id", payload.GetUserId()).
-			Wrap(fmt.Errorf("%w: %w", message.ErrPermanent, err))
+		return errs.Join(message.ErrPermanent, err)
 	}
 	err := s.application.RequestWelcomeNotification(ctx, application.RequestWelcomeNotification{
 		Recipient: application.Recipient{
@@ -62,11 +54,5 @@ func (s *UserRegisteredHandler) Handle(
 	if errors.Is(err, domain.ErrInvalidNotification) {
 		err = fmt.Errorf("%w: %w", message.ErrPermanent, err)
 	}
-	if err != nil {
-		return oops.With("message_id", integrationMessage.ID()).
-			With("message_kind", string(integrationMessage.Kind())).
-			With("user_id", payload.GetUserId()).
-			Wrap(err)
-	}
-	return nil
+	return err
 }

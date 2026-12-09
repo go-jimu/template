@@ -92,8 +92,7 @@ func (u *User) ChangePassword(currentPassword, newPassword string) error {
 func (u *User) Validate() error {
 	err := validate.Struct(u)
 	if err != nil {
-		return oops.With("validation_error", err.Error()).
-			Wrap(ErrInvalidUser)
+		return oops.Join(ErrInvalidUser, err)
 	}
 	return nil
 }

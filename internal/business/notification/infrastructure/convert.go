@@ -35,13 +35,12 @@ func notificationFromDO(data *welcomeNotificationDO) (*domain.WelcomeNotificatio
 		Version:   data.Version,
 		Events:    event.NewCollection(),
 	}
+	errs := oops.With("notification_id", data.ID, "version", data.Version)
 	if data.Version < 1 {
-		return nil, oops.With("notification_id", data.ID).With("version", data.Version).Wrap(errCorruptNotification)
+		return nil, errs.Wrap(errCorruptNotification)
 	}
 	if err := notification.Validate(); err != nil {
-		return nil, oops.With("notification_id", data.ID).
-			With("validation_error", err.Error()).
-			Wrap(errCorruptNotification)
+		return nil, errs.With("validation_error", err.Error()).Wrap(errCorruptNotification)
 	}
 	return notification, nil
 }

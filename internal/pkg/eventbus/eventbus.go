@@ -8,7 +8,6 @@ package eventbus
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -32,10 +31,10 @@ type Config struct {
 // Validate checks Config, Outbox included.
 func (c Config) Validate() error {
 	if c.BufferSize < 1 {
-		return fmt.Errorf("eventbus buffer-size must be positive")
+		return oops.Errorf("eventbus buffer-size must be positive")
 	}
 	if c.Workers < 1 {
-		return fmt.Errorf("eventbus workers must be positive")
+		return oops.Errorf("eventbus workers must be positive")
 	}
 	handlerTimeout, err := time.ParseDuration(c.HandlerTimeout)
 	if err != nil {
@@ -44,7 +43,7 @@ func (c Config) Validate() error {
 			Wrap(err)
 	}
 	if handlerTimeout <= 0 {
-		return fmt.Errorf("eventbus handler-timeout must be positive")
+		return oops.Errorf("eventbus handler-timeout must be positive")
 	}
 	return c.Outbox.Validate()
 }

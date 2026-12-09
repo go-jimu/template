@@ -86,7 +86,7 @@ func (n *WelcomeNotification) MarkSent() error {
 // invariant.
 func (n *WelcomeNotification) Validate() error {
 	if err := validate.Struct(n); err != nil {
-		return oops.With("validation_error", err.Error()).Wrap(ErrInvalidNotification)
+		return oops.Join(ErrInvalidNotification, err)
 	}
 	return nil
 }

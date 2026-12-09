@@ -8,6 +8,7 @@ import (
 	"github.com/go-jimu/components/idempotency"
 	"github.com/go-jimu/components/transaction"
 	"github.com/go-jimu/template/internal/business/user/domain"
+	"github.com/samber/oops"
 )
 
 // mapError translates an Application error into a Connect error that sends only messages the client can act on, matching an unknown commit outcome before a context end, since a canceled commit may have committed.
@@ -27,19 +28,26 @@ func mapError(err error) error {
 	case errors.Is(err, context.DeadlineExceeded):
 		return connect.NewError(connect.CodeDeadlineExceeded, "request deadline exceeded").WithCause(err)
 	case errors.Is(err, domain.ErrUserNotFound):
-		return publicError(connect.CodeNotFound, err)
-	case errors.Is(err, domain.ErrInvalidUser), errors.Is(err, domain.ErrInvalidPassword):
-		return publicError(connect.CodeInvalidArgument, err)
+		return publicError(connect.CodeNotFound, domain.ErrUserNotFound, err)
+	case errors.Is(err, domain.ErrInvalidUser):
+		return publicError(connect.CodeInvalidArgument, domain.ErrInvalidUser, err)
+	case errors.Is(err, domain.ErrInvalidPassword):
+		return publicError(connect.CodeInvalidArgument, domain.ErrInvalidPassword, err)
 	case errors.Is(err, domain.ErrPasswordMismatch):
-		return publicError(connect.CodeFailedPrecondition, err)
+		return publicError(connect.CodeFailedPrecondition, domain.ErrPasswordMismatch, err)
 	case errors.Is(err, domain.ErrConcurrentModification):
-		return publicError(connect.CodeAborted, err)
+		return publicError(connect.CodeAborted, domain.ErrConcurrentModification, err)
 	default:
 		return connect.NewError(connect.CodeInternal, "internal server error").WithCause(err)
 	}
 }
 
-// publicError sends err's message to the client under code, keeping err as the cause for the log.
-func publicError(code connect.Code, err error) *connect.Error {
-	return connect.NewError(code, err.Error()).WithCause(err)
+// invalidArgument rejects a malformed request, sending err's public message and keeping err as the cause for the log.
+func invalidArgument(err error) *connect.Error {
+	return connect.NewError(connect.CodeInvalidArgument, oops.GetPublic(err, err.Error())).WithCause(err)
+}
+
+// publicError sends the domain error's own message to the client under code, keeping err, which may carry diagnostics, as the cause for the log.
+func publicError(code connect.Code, public, err error) *connect.Error {
+	return connect.NewError(code, public.Error()).WithCause(err)
 }

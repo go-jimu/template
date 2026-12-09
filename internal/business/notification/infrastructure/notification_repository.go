@@ -6,7 +6,6 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"time"
 
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
@@ -29,9 +28,10 @@ func NewNotificationRepository(db *jimuxorm.DB) domain.Repository {
 
 // Get implements domain.Repository.
 func (r *notificationRepository) Get(ctx context.Context, id string) (*domain.WelcomeNotification, error) {
+	errs := oops.With("notification_id", id)
 	session, err := r.db.Session(ctx)
 	if err != nil {
-		return nil, oops.With("operation", "notification.get").With("notification_id", id).Wrap(err)
+		return nil, errs.Wrap(err)
 	}
 	data := new(welcomeNotificationDO)
 	found, err := session.
@@ -39,27 +39,24 @@ func (r *notificationRepository) Get(ctx context.Context, id string) (*domain.We
 		Where("id = ?", id).
 		Get(data)
 	if err != nil {
-		return nil, oops.With("operation", "notification.get").With("notification_id", id).Wrap(err)
+		return nil, errs.Wrap(err)
 	}
 	if !found {
-		return nil, oops.With("operation", "notification.get").With("notification_id", id).Wrap(domain.ErrNotificationNotFound)
+		return nil, errs.Wrap(domain.ErrNotificationNotFound)
 	}
-	notification, err := notificationFromDO(data)
-	if err != nil {
-		return nil, oops.With("operation", "notification.rehydrate").With("notification_id", id).Wrap(err)
-	}
-	return notification, nil
+	return notificationFromDO(data)
 }
 
 // Save implements domain.Repository, inserting at version 1 and incrementing
 // the version on update.
 func (r *notificationRepository) Save(ctx context.Context, notification *domain.WelcomeNotification) error {
 	if notification == nil {
-		return oops.With("operation", "notification.save").Wrap(errors.New("nil aggregate"))
+		return oops.New("save welcome notification: nil aggregate")
 	}
+	errs := oops.With("notification_id", notification.ID, "version", notification.Version)
 	session, err := r.db.Session(ctx)
 	if err != nil {
-		return oops.With("operation", "notification.save").With("notification_id", notification.ID).Wrap(err)
+		return errs.Wrap(err)
 	}
 	data := notificationToDO(notification)
 	now := database.NewTimestamp(time.Now().UTC())
@@ -70,10 +67,10 @@ func (r *notificationRepository) Save(ctx context.Context, notification *domain.
 		data.UpdatedAt = now
 		affected, err := session.Insert(data)
 		if err != nil {
-			return oops.With("operation", "notification.insert").With("notification_id", notification.ID).Wrap(err)
+			return errs.Wrap(err)
 		}
 		if affected != 1 {
-			return oops.With("operation", "notification.insert").With("notification_id", notification.ID).Wrap(sql.ErrNoRows)
+			return errs.Wrap(sql.ErrNoRows)
 		}
 		return nil
 	}
@@ -85,16 +82,10 @@ func (r *notificationRepository) Save(ctx context.Context, notification *domain.
 		Where("id = ? AND version = ?", notification.ID, notification.Version).
 		Update(data)
 	if err != nil {
-		return oops.With("operation", "notification.update").
-			With("notification_id", notification.ID).
-			With("version", notification.Version).
-			Wrap(err)
+		return errs.Wrap(err)
 	}
 	if affected != 1 {
-		return oops.With("operation", "notification.update").
-			With("notification_id", notification.ID).
-			With("version", notification.Version).
-			Wrap(domain.ErrConcurrentModification)
+		return errs.Wrap(domain.ErrConcurrentModification)
 	}
 	return nil
 }

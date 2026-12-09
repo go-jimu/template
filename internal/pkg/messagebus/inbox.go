@@ -28,13 +28,17 @@ func (c InboxConfig) Validate() error {
 }
 
 func (c InboxConfig) parse() (retention, purgeInterval time.Duration, err error) {
-	if retention, err = time.ParseDuration(c.Retention); err != nil || retention <= 0 {
-		return 0, 0, oops.With("option", "inbox.retention").With("value", c.Retention).
-			Errorf("inbox.retention must be a positive duration")
+	if retention, err = time.ParseDuration(c.Retention); err != nil {
+		return 0, 0, oops.With("option", "inbox.retention").With("value", c.Retention).Wrap(err)
 	}
-	if purgeInterval, err = time.ParseDuration(c.PurgeInterval); err != nil || purgeInterval <= 0 {
-		return 0, 0, oops.With("option", "inbox.purge-interval").With("value", c.PurgeInterval).
-			Errorf("inbox.purge-interval must be a positive duration")
+	if retention <= 0 {
+		return 0, 0, oops.Errorf("inbox.retention %q must be positive", c.Retention)
+	}
+	if purgeInterval, err = time.ParseDuration(c.PurgeInterval); err != nil {
+		return 0, 0, oops.With("option", "inbox.purge-interval").With("value", c.PurgeInterval).Wrap(err)
+	}
+	if purgeInterval <= 0 {
+		return 0, 0, oops.Errorf("inbox.purge-interval %q must be positive", c.PurgeInterval)
 	}
 	return retention, purgeInterval, nil
 }
