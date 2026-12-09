@@ -33,11 +33,12 @@ Kafka needs one topic per published message kind, such as
 
 The infrastructure (`cmd/server/main.go` and `main_test.go`, `internal/pkg`,
 `configs`, `migrations/mysql/schema.sql` up to the first context's table, the
-Makefile, `.gitignore`, and `.github/workflows/ci.yml`) is what `go tool jimu
-new` generates with every capability. Change it in jimu's skeleton, then run
-`scripts/regenerate.sh <jimu version>`; CI fails when the repository differs
-from what the pinned jimu generates. The script says which hand-written lines
-it carries over.
+Makefile, `.gitignore`, and `.github/workflows/ci.yml`) has the shape `go tool
+jimu new` generates with every capability. The template leads: change it here,
+then open a go-jimu/jimu issue so the skeleton follows.
+`scripts/regenerate.sh <jimu version>` takes in a jimu release; it overwrites
+these files, so review its diff and keep what the skeleton has not caught up
+with. The script says which hand-written lines it carries over.
 
 ## Scope
 

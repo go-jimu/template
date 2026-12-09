@@ -13,8 +13,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The template is jimu's reference output: ci.yml is generated, this workflow
-# is the template's own.
+# ci.yml comes from jimu's skeleton; this workflow is the template's own.
 jobs:
   jimu:
     runs-on: ubuntu-latest
@@ -29,13 +28,7 @@ jobs:
           go-version: 1.26.x
       - name: Install buf
         run: make tools
-      # The infrastructure is exactly what the pinned jimu generates.
-      - name: Regenerate
-        run: |
-          scripts/regenerate.sh
-          git diff --exit-code
-          test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
-      # Experimental rules only warn; the reference output has no findings.
+      # Experimental rules only warn; the template has no findings.
       - name: Lint
         run: |
           go tool jimu lint --json ./... >"$RUNNER_TEMP/lint.json" || [ $? -eq 1 ]

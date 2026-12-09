@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # regenerate.sh rebuilds the template's infrastructure with `go tool jimu new`
-# and every capability, so the repository holds exactly jimu's output; CI runs
-# it and fails on any change. With a version argument it first pins jimu there.
+# and every capability, to take in a jimu release; review the diff, since the
+# template may lead the skeleton. With a version argument it first pins jimu
+# there.
 #
 # It replaces internal/pkg and every other file `new` writes, except go.mod and
 # go.sum, which `go mod tidy` settles. Three generated files carry hand-written
