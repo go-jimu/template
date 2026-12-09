@@ -101,10 +101,10 @@ The accepted business model, and only that.
 | Daily Registrations | The number of Users registered on each UTC day. |
 | Welcome Notification | The Notification context's reaction to a registered User. |
 
-A Registration Request registers at most one User: within 24 hours, a retry
-with the same request ID, name, and email returns the first result, and one
-with another name or email is rejected. The password takes no part in telling
-a retry apart.
+A Registration Request registers at most one User: within the retention, 24
+hours by default, a retry with the same request ID, name, and email returns
+the registered User, and one with another name or email is rejected. The
+password takes no part in telling a retry apart: the first one stays.
 
 The User context is the source of truth for User identity, display name,
 email, and credentials; `internal/business/user/domain` holds their rules. It
@@ -153,10 +153,12 @@ listens to that event.
 
 A commit whose reply is lost is `unknown` to the client: the User may exist.
 `Create` takes a `request_id`, so the client retries with the same one: a
-committed registration replays, one still running answers `aborted` until it
-ends or its lease (`idempotency.lease`) runs out, and one that rolled back runs
-again. Records stay for `idempotency.retention`, 24 hours, in
-`idempotency_records`, and the Guard purges them after.
+committed registration replays; one still running, or whose outcome was
+unknown, answers `aborted` until it ends or its lease (`idempotency.lease`)
+runs out; and one that did not commit then runs again. Records stay for
+`idempotency.retention`, 24 hours by default, in `idempotency_records`, and the
+Guard purges them after. A record holds the User ID and a digest of the name
+and email, never the password.
 A record whose handler fails permanently stops; failed records retry when an
 instance starts, and an operator skips one event with `Store.Skip`, with
 `Store.Counts` reporting each handler's backlog.

@@ -42,9 +42,9 @@ func (p publishedMessages) Publish(ctx context.Context, m message.Message) error
 }
 
 // Intent: registration commits the User, its outbox records, and its request's
-// replay snapshot together, a retry of the request replays it, the Relay
-// publishes UserRegisteredV1 under a stable message ID, and a rolled back
-// registration leaves none of them. The handler runs under a span of
+// replay snapshot together, and a retry of the request replays it; the Relay
+// publishes UserRegisteredV1 under a stable message ID; and a rolled back
+// registration transaction leaves neither User nor outbox record. The handler runs under a span of
 // its own on the registration's trace.
 func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	engine := newMySQLEngine(t)

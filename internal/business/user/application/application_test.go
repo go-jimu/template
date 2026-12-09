@@ -18,6 +18,7 @@ type repositoryFake struct {
 	// getInTransaction records whether each Get ran inside a transaction.
 	getInTransaction []bool
 	user             *domain.User
+	saved            *domain.User
 	getErr           error
 	saveErr          error
 	saveCalls        int
@@ -29,11 +30,17 @@ type repositoryFake struct {
 func (r *repositoryFake) Get(ctx context.Context, _ string) (*domain.User, error) {
 	_, err := transaction.Value(ctx, saveProbe{}, func() bool { return true })
 	r.getInTransaction = append(r.getInTransaction, err == nil)
+	if r.user == nil && r.getErr == nil && r.saved != nil {
+		return r.saved, nil
+	}
 	return r.user, r.getErr
 }
 
-func (r *repositoryFake) Save(ctx context.Context, _ *domain.User) error {
+func (r *repositoryFake) Save(ctx context.Context, user *domain.User) error {
 	r.saveCalls++
+	if r.saveErr == nil {
+		r.saved = user
+	}
 	if r.order != nil {
 		*r.order = append(*r.order, "save")
 	}

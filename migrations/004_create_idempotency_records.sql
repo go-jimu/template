@@ -4,6 +4,9 @@
 --   snapshot until expires_at. idx_expires_at serves the Guard's purge. Scopes,
 --   keys, and owners compare byte for byte (utf8mb4_0900_bin). This is the
 --   schema of contrib/idempotency/xorm Store.Schema; change both together.
+--   Personal data: a registration's fingerprint is an unsalted SHA-256 of
+--   the name and email, and its response the User ID; both go with the
+--   purge after idempotency.retention.
 -- Compatibility: creates a new table; deploy it before code that registers
 --   through the Guard, whose every Create otherwise fails.
 -- Reversal: DROP TABLE `idempotency_records`; retries of requests sent before

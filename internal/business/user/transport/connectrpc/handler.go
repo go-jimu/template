@@ -30,14 +30,15 @@ func NewHandler(app *application.Application, users *query.Users) userv1connect.
 }
 
 // Create maps the protocol request to the CreateUser command. request_id must
-// be a UUID; its canonical form is the command's RequestID, so one UUID
-// written in two forms is one request.
+// be a UUID other than the nil UUID, which a client sending a zero value
+// would share with every other such client; its canonical form is the
+// command's RequestID, so one UUID written in two forms is one request.
 func (h *Handler) Create(
 	ctx context.Context,
 	request *userv1.CreateRequest,
 ) (*userv1.CreateResponse, error) {
 	requestID, err := uuid.Parse(request.GetRequestId())
-	if err != nil {
+	if err != nil || requestID == uuid.Nil {
 		return nil, publicError(connect.CodeInvalidArgument,
 			oops.With("field", "request_id").Errorf("request_id must be a UUID"))
 	}

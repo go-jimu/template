@@ -20,13 +20,15 @@ import (
 // unknown commit outcome is matched first: a commit cut short by a canceled
 // ctx may still have committed. A request with a request ID retries with the
 // same ID, which replays it if it committed; any other request checks before
-// it retries.
+// it retries. A request whose request ID is held, by a running request or by
+// a lease outliving an unknown outcome, or whose lease ran out mid-request,
+// is aborted: the same request retried later replays or runs again.
 func mapError(err error) error {
 	switch {
 	case errors.Is(err, transaction.ErrOutcomeUnknown):
 		return connect.NewError(connect.CodeUnknown,
 			"outcome unknown; retry with the same request_id, or check before retrying a request without one").WithCause(err)
-	case errors.Is(err, idempotency.ErrInProgress):
+	case errors.Is(err, idempotency.ErrInProgress), errors.Is(err, idempotency.ErrLeaseLost):
 		return connect.NewError(connect.CodeAborted, "a request with this request_id is still running; retry later").WithCause(err)
 	case errors.Is(err, idempotency.ErrFingerprintMismatch):
 		return connect.NewError(connect.CodeInvalidArgument, "request_id was already used for a different request").WithCause(err)

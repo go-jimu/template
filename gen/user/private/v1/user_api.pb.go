@@ -98,9 +98,12 @@ type CreateRequest struct {
 	// sends again on every retry of it. A retry with the same request_id and
 	// the same name and email returns the first response instead of
 	// registering a second user, so a client that saw UNKNOWN, ABORTED, or a
-	// lost reply retries safely. The server keeps it for its idempotency
-	// retention, 24 hours by default. Reusing it for a different name or email
-	// fails with INVALID_ARGUMENT.
+	// lost reply retries safely; a retry's password is not compared, and the
+	// first one stays. While the first request runs, or for up to the lease
+	// after an UNKNOWN outcome, a retry fails with ABORTED. The server keeps
+	// request_id for its idempotency retention, 24 hours by default. Reusing it
+	// for a different name or email fails with INVALID_ARGUMENT. The nil UUID
+	// is rejected.
 	RequestId     string `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

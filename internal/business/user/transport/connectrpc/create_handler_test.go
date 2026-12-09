@@ -22,14 +22,21 @@ import (
 	userconnectrpc "github.com/go-jimu/template/internal/business/user/transport/connectrpc"
 )
 
-type savingRepository struct{ saves int }
-
-func (*savingRepository) Get(context.Context, string) (*domain.User, error) {
-	return nil, domain.ErrUserNotFound
+type savingRepository struct {
+	saves int
+	saved *domain.User
 }
 
-func (r *savingRepository) Save(context.Context, *domain.User) error {
+func (r *savingRepository) Get(_ context.Context, id string) (*domain.User, error) {
+	if r.saved == nil || r.saved.ID != id {
+		return nil, domain.ErrUserNotFound
+	}
+	return r.saved, nil
+}
+
+func (r *savingRepository) Save(_ context.Context, user *domain.User) error {
 	r.saves++
+	r.saved = user
 	return nil
 }
 
@@ -72,7 +79,7 @@ func createRequest(requestID string) *userv1.CreateRequest {
 func TestCreateRequiresAUUIDRequestID(t *testing.T) {
 	repository := &savingRepository{}
 	client := newCreateClient(t, repository)
-	for _, requestID := range []string{"", "request-1"} {
+	for _, requestID := range []string{"", "request-1", "00000000-0000-0000-0000-000000000000"} {
 		_, err := client.Create(context.Background(), createRequest(requestID))
 		if connect.CodeOf(err) != connect.CodeInvalidArgument {
 			t.Fatalf("request_id %q: Connect code = %s, want %s", requestID, connect.CodeOf(err), connect.CodeInvalidArgument)

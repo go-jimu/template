@@ -29,12 +29,21 @@ type createUserFingerprint struct {
 	Email string `json:"email"`
 }
 
+// registrationSnapshot is the response the Guard stores for a registration
+// and replays to its retries. It holds the User ID alone, so the table keeps
+// no profile data, and its json tags are a stored contract: a snapshot
+// written before a deploy is read after it, for the whole retention.
+type registrationSnapshot struct {
+	UserID string `json:"user_id"`
+}
+
 // CreateUser registers a User and records UserCreated with it, once per
 // RequestID: a retry with the same RequestID, name, and email returns the
-// first registration's result instead of registering again, also after an
-// unknown commit outcome. Its error matches idempotency.ErrInProgress while
-// the first is still running, and idempotency.ErrFingerprintMismatch when the
-// RequestID came with another name or email.
+// registered User, as it is now, instead of registering again, also after an
+// unknown commit outcome. A retry's password is not compared: the first one
+// stays. Its error matches idempotency.ErrInProgress while the first is still
+// running or its lease is held, and idempotency.ErrFingerprintMismatch when
+// the RequestID came with another name or email.
 //
 // The User is built, and its password hashed, before the Guard is asked, so
 // no lease or connection waits on the hash; a retry that replays discards
@@ -50,17 +59,25 @@ func (a *Application) CreateUser(ctx context.Context, cmd CreateUser) (*User, er
 		return nil, oops.With("operation", "user.create.fingerprint").Wrap(err)
 	}
 	request := idempotency.Request{Scope: createUserScope, Key: cmd.RequestID, Fingerprint: fingerprint}
-	result, _, err := idempotency.DoWithin(ctx, a.guard, request, func(ctx context.Context) (User, error) {
-		if err := a.repository.Save(ctx, user); err != nil {
-			return User{}, err
-		}
-		if err := a.dispatcher.DispatchAll(ctx, user.Events.Drain()); err != nil {
-			return User{}, err
-		}
-		return *AssembleUserEntity(user), nil
-	})
+	snapshot, replayed, err := idempotency.DoWithin(ctx, a.guard, request,
+		func(ctx context.Context) (registrationSnapshot, error) {
+			if err := a.repository.Save(ctx, user); err != nil {
+				return registrationSnapshot{}, err
+			}
+			if err := a.dispatcher.DispatchAll(ctx, user.Events.Drain()); err != nil {
+				return registrationSnapshot{}, err
+			}
+			return registrationSnapshot{UserID: user.ID}, nil
+		})
 	if err != nil {
 		return nil, err
 	}
-	return &result, nil
+	if !replayed {
+		return AssembleUserEntity(user), nil
+	}
+	registered, err := a.repository.Get(ctx, snapshot.UserID)
+	if err != nil {
+		return nil, oops.With("operation", "user.create.replay").With("user_id", snapshot.UserID).Wrap(err)
+	}
+	return AssembleUserEntity(registered), nil
 }

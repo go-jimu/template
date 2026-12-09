@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/go-jimu/components/idempotency"
+	"github.com/go-jimu/components/idempotency/idempotencytest"
+	"github.com/go-jimu/components/transaction"
 	"github.com/go-jimu/components/transaction/transactiontest"
 	"github.com/go-jimu/template/internal/business/user/application"
 )
@@ -98,5 +101,43 @@ func TestCreateUserRejectsInvalidInputBeforeTakingTheRequestID(t *testing.T) {
 
 	if _, err := app.CreateUser(context.Background(), createAlice("request-1")); err != nil {
 		t.Fatalf("corrected request with the same ID: %v", err)
+	}
+}
+
+// Intent: after a commit whose outcome is unknown, a retry neither
+// registers again nor fails as new: it is told to wait while the lease is
+// held, and once the lease has run out on a registration that did not
+// commit, it registers the User.
+func TestCreateUserRetryAfterAnUnknownCommitOutcome(t *testing.T) {
+	driver := new(transactiontest.Driver)
+	manager, err := transaction.NewManager(driver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	guard, err := idempotency.New(&idempotencytest.Store{Manager: manager},
+		idempotency.WithTransactor(manager),
+		idempotency.WithLease(30*time.Second),
+		idempotency.WithClock(func() time.Time { return now }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := &repositoryFake{}
+	app := application.NewApplication(manager, repository, &dispatcherFake{}, guard)
+
+	driver.FailNextCommit(errors.New("connection lost during COMMIT"))
+	if _, err = app.CreateUser(context.Background(), createAlice("request-1")); !errors.Is(err, transaction.ErrOutcomeUnknown) {
+		t.Fatalf("CreateUser() error = %v, want %v", err, transaction.ErrOutcomeUnknown)
+	}
+	if _, err = app.CreateUser(context.Background(), createAlice("request-1")); !errors.Is(err, idempotency.ErrInProgress) {
+		t.Fatalf("retry within the lease: error = %v, want %v", err, idempotency.ErrInProgress)
+	}
+
+	now = now.Add(31 * time.Second)
+	if _, err = app.CreateUser(context.Background(), createAlice("request-1")); err != nil {
+		t.Fatalf("retry after the lease: %v", err)
+	}
+	if repository.saveCalls != 2 || driver.Last().State() != transactiontest.Committed {
+		t.Fatalf("saves = %d, last transaction %s, want the retry committed", repository.saveCalls, driver.Last().State())
 	}
 }
