@@ -14,8 +14,8 @@ import (
 	"xorm.io/xorm"
 )
 
-// The migrations build outbox_records as the contrib Store's own Schema does.
-func TestMySQLOutboxMigrationsMatchStoreSchema(t *testing.T) {
+// schema.sql builds outbox_records as the contrib Store's own Schema does.
+func TestMySQLOutboxSchemaMatchesStore(t *testing.T) {
 	engine := newMySQLEngine(t)
 	db, err := jimuxorm.New(engine)
 	if err != nil {
@@ -30,14 +30,14 @@ func TestMySQLOutboxMigrationsMatchStoreSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	migrated, want := describeTable(t, engine, outboxxorm.DefaultTable), describeTable(t, engine, probe)
-	if migrated != want {
-		t.Fatalf("migrated %s:\n%s\nStore.Schema:\n%s", outboxxorm.DefaultTable, migrated, want)
+	got, want := describeTable(t, engine, outboxxorm.DefaultTable), describeTable(t, engine, probe)
+	if got != want {
+		t.Fatalf("schema.sql %s:\n%s\nStore.Schema:\n%s", outboxxorm.DefaultTable, got, want)
 	}
 }
 
-// The migrations build idempotency_records as the contrib Store's own Schema does.
-func TestMySQLIdempotencyMigrationsMatchStoreSchema(t *testing.T) {
+// schema.sql builds idempotency_records as the contrib Store's own Schema does.
+func TestMySQLIdempotencySchemaMatchesStore(t *testing.T) {
 	engine := newMySQLEngine(t)
 	db, err := jimuxorm.New(engine)
 	if err != nil {
@@ -52,9 +52,9 @@ func TestMySQLIdempotencyMigrationsMatchStoreSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	migrated, want := describeTable(t, engine, idempotencyxorm.DefaultTable), describeTable(t, engine, probe)
-	if migrated != want {
-		t.Fatalf("migrated %s:\n%s\nStore.Schema:\n%s", idempotencyxorm.DefaultTable, migrated, want)
+	got, want := describeTable(t, engine, idempotencyxorm.DefaultTable), describeTable(t, engine, probe)
+	if got != want {
+		t.Fatalf("schema.sql %s:\n%s\nStore.Schema:\n%s", idempotencyxorm.DefaultTable, got, want)
 	}
 }
 

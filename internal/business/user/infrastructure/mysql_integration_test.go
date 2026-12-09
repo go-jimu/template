@@ -16,7 +16,7 @@ import (
 	"xorm.io/xorm"
 )
 
-// newMySQLEngine starts MySQL with the repository migrations applied.
+// newMySQLEngine starts MySQL with the schema loaded.
 func newMySQLEngine(t *testing.T) *xorm.Engine {
 	t.Helper()
 	return mysqltest.NewEngine(t)
