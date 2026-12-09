@@ -56,8 +56,13 @@ rest.
   only through `publication.Bind`.
 - **Runtime**: shared resources open and close in Fx hooks; running work joins
   the Group in `internal/pkg/lifecycle.go`.
-- **Errors**: wrap once at entry with `oops.With(...).Wrap(err)`; the outermost
-  boundary logs it once.
+- **Errors**: every error becomes an oops error once, at its origin: one we
+  return is built there with `oops.With(...)` (`.New`, `.Errorf`, or `.Wrap`
+  of a sentinel); a dependency's (anything outside this module, go-jimu
+  components and contrib included) is wrapped where our code first receives
+  it. From there it passes up unchanged, also through `Within`, `DoWithin`,
+  and `JoinTx`; `fmt.Errorf("%w: %w", ErrPermanent, err)` only classifies
+  it. The outermost boundary logs it once.
 - **Code**: a function's doc is one sentence and its body has no comments. A
   migration opens with Intent, Compatibility, and Reversal; applied
   migrations are immutable.

@@ -132,7 +132,7 @@ func parseMillis(src any) (time.Time, error) {
 	case []byte:
 		ms, err := strconv.ParseInt(string(v), 10, 64)
 		if err != nil {
-			return time.Time{}, oops.With("source_type", "[]byte").Wrap(errors.Join(ErrUnexpectedType, err))
+			return time.Time{}, oops.With("source_type", "[]byte").Join(ErrUnexpectedType, err)
 		}
 		return time.UnixMilli(ms), nil
 	default:

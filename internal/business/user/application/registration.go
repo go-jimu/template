@@ -43,7 +43,7 @@ func (a *Application) CreateUser(ctx context.Context, cmd CreateUser) (*User, er
 	}
 	fingerprint, err := idempotency.Fingerprint(createUserFingerprint{Name: user.Name, Email: user.Email})
 	if err != nil {
-		return nil, oops.With("operation", "user.create.fingerprint").Wrap(err)
+		return nil, oops.Wrap(err)
 	}
 	request := idempotency.Request{Scope: createUserScope, Key: cmd.RequestID, Fingerprint: fingerprint}
 	snapshot, replayed, err := idempotency.DoWithin(ctx, a.guard, request,
@@ -64,7 +64,7 @@ func (a *Application) CreateUser(ctx context.Context, cmd CreateUser) (*User, er
 	}
 	registered, err := a.repository.Get(ctx, snapshot.UserID)
 	if err != nil {
-		return nil, oops.With("operation", "user.create.replay").With("user_id", snapshot.UserID).Wrap(err)
+		return nil, err
 	}
 	return AssembleUserEntity(registered), nil
 }

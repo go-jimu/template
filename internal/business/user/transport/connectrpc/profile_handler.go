@@ -3,7 +3,6 @@ package connectrpc
 import (
 	"context"
 
-	"connectrpc.com/connect/v2"
 	userpublicv1 "github.com/go-jimu/template/gen/user/public/v1"
 	"github.com/go-jimu/template/gen/user/public/v1/userpublicv1connect"
 	"github.com/go-jimu/template/internal/business/user/application/query"
@@ -29,7 +28,7 @@ func (h *ProfileHandler) GetProfile(
 	request *userpublicv1.GetProfileRequest,
 ) (*userpublicv1.GetProfileResponse, error) {
 	if request.GetId() == "" {
-		return nil, publicError(connect.CodeInvalidArgument, oops.With("field", "id").Errorf("id is required"))
+		return nil, invalidArgument(oops.With("field", "id").New("id is required"))
 	}
 	result, err := h.users.Get(ctx, request.GetId())
 	if err != nil {

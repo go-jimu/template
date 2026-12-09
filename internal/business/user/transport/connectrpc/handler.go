@@ -7,7 +7,6 @@ package connectrpc
 import (
 	"context"
 
-	"connectrpc.com/connect/v2"
 	userv1 "github.com/go-jimu/template/gen/user/private/v1"
 	"github.com/go-jimu/template/gen/user/private/v1/userv1connect"
 	"github.com/go-jimu/template/internal/business/user/application"
@@ -36,8 +35,7 @@ func (h *Handler) Create(
 ) (*userv1.CreateResponse, error) {
 	requestID, err := uuid.Parse(request.GetRequestId())
 	if err != nil || requestID == uuid.Nil {
-		return nil, publicError(connect.CodeInvalidArgument,
-			oops.With("field", "request_id").Errorf("request_id must be a UUID"))
+		return nil, invalidArgument(oops.With("field", "request_id").New("request_id must be a UUID"))
 	}
 	result, err := h.application.CreateUser(ctx, application.CreateUser{
 		RequestID: requestID.String(),
@@ -59,7 +57,7 @@ func (h *Handler) Get(
 	request *userv1.GetRequest,
 ) (*userv1.GetResponse, error) {
 	if request.GetId() == "" {
-		return nil, publicError(connect.CodeInvalidArgument, oops.With("field", "id").Errorf("id is required"))
+		return nil, invalidArgument(oops.With("field", "id").New("id is required"))
 	}
 	result, err := h.users.Get(ctx, request.GetId())
 	if err != nil {
@@ -76,7 +74,7 @@ func (h *Handler) ChangePassword(
 	request *userv1.ChangePasswordRequest,
 ) (*userv1.ChangePasswordResponse, error) {
 	if request.GetId() == "" {
-		return nil, publicError(connect.CodeInvalidArgument, oops.With("field", "id").Errorf("id is required"))
+		return nil, invalidArgument(oops.With("field", "id").New("id is required"))
 	}
 	err := h.application.ChangePassword(ctx, application.ChangePassword{
 		UserID:          request.GetId(),
@@ -95,12 +93,11 @@ func (h *Handler) List(
 	request *userv1.ListRequest,
 ) (*userv1.ListResponse, error) {
 	if request.GetPageSize() < 0 {
-		return nil, publicError(connect.CodeInvalidArgument, oops.With("page_size", request.GetPageSize()).
-			Errorf("page_size cannot be negative"))
+		return nil, invalidArgument(oops.With("page_size", request.GetPageSize()).New("page_size cannot be negative"))
 	}
 	after, err := decodePageToken(request.GetPageToken())
 	if err != nil {
-		return nil, publicError(connect.CodeInvalidArgument, oops.With("field", "page_token").Errorf("page_token is malformed"))
+		return nil, invalidArgument(oops.With("field", "page_token").Public("page_token is malformed").Wrap(err))
 	}
 	result, err := h.users.List(ctx, query.ListUsers{
 		NamePrefix: request.GetNamePrefix(),

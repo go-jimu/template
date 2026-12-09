@@ -22,18 +22,17 @@ func NewRegistrationCounter(db *jimuxorm.DB) eventhandler.RegistrationCounter {
 
 // Add counts one registration on day in ctx's transaction.
 func (c *registrationCounter) Add(ctx context.Context, day time.Time) error {
+	errs := oops.With("day", day.Format(time.DateOnly))
 	session, err := c.db.Session(ctx)
 	if err != nil {
-		return oops.With("operation", "user.registrations.add").Wrap(err)
+		return errs.Wrap(err)
 	}
 	if _, err = session.Exec(
 		"INSERT INTO user_registration_daily (day, registrations) VALUES (?, 1) "+
 			"ON DUPLICATE KEY UPDATE registrations = registrations + 1",
 		day.Format(time.DateOnly),
 	); err != nil {
-		return oops.With("operation", "user.registrations.add").
-			With("day", day.Format(time.DateOnly)).
-			Wrap(err)
+		return errs.Wrap(err)
 	}
 	return nil
 }

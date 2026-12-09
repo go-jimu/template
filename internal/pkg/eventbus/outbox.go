@@ -1,8 +1,6 @@
 package eventbus
 
 import (
-	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -63,18 +61,18 @@ func (c OutboxConfig) parse() (outboxPolicy, error) {
 			return p, oops.With("option", "outbox."+d.name).With("value", d.value).Wrap(err)
 		}
 		if parsed <= 0 {
-			return p, fmt.Errorf("eventbus outbox.%s must be positive", d.name)
+			return p, oops.Errorf("eventbus outbox.%s must be positive", d.name)
 		}
 		*d.into = parsed
 	}
 	if len(c.Owner) > maxOwnerLength {
-		return p, fmt.Errorf("eventbus outbox.owner is longer than %d bytes", maxOwnerLength)
+		return p, oops.Errorf("eventbus outbox.owner is longer than %d bytes", maxOwnerLength)
 	}
 	if c.Workers < 1 || c.BatchSize < 1 {
-		return p, errors.New("eventbus outbox.workers and outbox.batch-size must be positive")
+		return p, oops.New("eventbus outbox.workers and outbox.batch-size must be positive")
 	}
 	if p.maxBackoff < p.minBackoff {
-		return p, errors.New("eventbus outbox.max-backoff cannot be below outbox.min-backoff")
+		return p, oops.New("eventbus outbox.max-backoff cannot be below outbox.min-backoff")
 	}
 	return p, nil
 }

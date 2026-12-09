@@ -5,8 +5,6 @@
 package idempotency
 
 import (
-	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"time"
@@ -61,15 +59,15 @@ func (c Config) parse() (policy, error) {
 			return p, oops.With("option", "idempotency."+d.name).With("value", d.value).Wrap(err)
 		}
 		if parsed <= 0 {
-			return p, fmt.Errorf("idempotency.%s must be positive", d.name)
+			return p, oops.Errorf("idempotency.%s must be positive", d.name)
 		}
 		*d.into = parsed
 	}
 	if p.retention < p.lease {
-		return p, errors.New("idempotency.retention cannot be below idempotency.lease")
+		return p, oops.New("idempotency.retention cannot be below idempotency.lease")
 	}
 	if len(c.Owner) > maxOwnerLength {
-		return p, fmt.Errorf("idempotency.owner is longer than %d bytes", maxOwnerLength)
+		return p, oops.Errorf("idempotency.owner is longer than %d bytes", maxOwnerLength)
 	}
 	return p, nil
 }

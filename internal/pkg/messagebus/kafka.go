@@ -13,7 +13,6 @@ package messagebus
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"strings"
 	"time"
@@ -84,7 +83,7 @@ func (o Option) parse() (parsedOption, error) {
 			return parsedOption{}, oops.With("option", "retry-max-elapsed").With("value", o.RetryMaxElapsed).Wrap(err)
 		}
 		if elapsed <= 0 {
-			return parsedOption{}, fmt.Errorf("kafka retry-max-elapsed %q must be positive", o.RetryMaxElapsed)
+			return parsedOption{}, oops.Errorf("kafka retry-max-elapsed %q must be positive", o.RetryMaxElapsed)
 		}
 		parsed.retryMaxElapsed = elapsed
 	}
@@ -95,44 +94,44 @@ func (o Option) parse() (parsedOption, error) {
 // handler timeout.
 func (o Option) handlerTimeoutOf() (time.Duration, error) {
 	if len(o.Brokers) == 0 {
-		return 0, errors.New("kafka brokers are required")
+		return 0, oops.New("kafka brokers are required")
 	}
 	for _, broker := range o.Brokers {
 		if strings.TrimSpace(broker) == "" {
-			return 0, errors.New("kafka broker cannot be empty")
+			return 0, oops.New("kafka broker cannot be empty")
 		}
 	}
 	if strings.TrimSpace(o.ClientID) == "" {
-		return 0, errors.New("kafka client-id is required")
+		return 0, oops.New("kafka client-id is required")
 	}
 	if strings.TrimSpace(o.ConsumerGroup) == "" {
-		return 0, errors.New("kafka consumer-group is required")
+		return 0, oops.New("kafka consumer-group is required")
 	}
 	if len(o.Topics) == 0 {
-		return 0, errors.New("kafka topics are required")
+		return 0, oops.New("kafka topics are required")
 	}
 	for _, topic := range o.Topics {
 		if strings.TrimSpace(topic) == "" {
-			return 0, errors.New("kafka topic cannot be empty")
+			return 0, oops.New("kafka topic cannot be empty")
 		}
 	}
 	switch o.FailurePolicy {
 	case failurePolicyRetry, failurePolicyDrop:
 	default:
-		return 0, fmt.Errorf("kafka failure-policy %q must be retry or drop", o.FailurePolicy)
+		return 0, oops.Errorf("kafka failure-policy %q must be retry or drop", o.FailurePolicy)
 	}
 	timeout, err := time.ParseDuration(o.HandlerTimeout)
 	if err != nil {
 		return 0, oops.With("option", "handler-timeout").With("value", o.HandlerTimeout).Wrap(err)
 	}
 	if timeout <= 0 {
-		return 0, fmt.Errorf("kafka handler-timeout %q must be positive", o.HandlerTimeout)
+		return 0, oops.Errorf("kafka handler-timeout %q must be positive", o.HandlerTimeout)
 	}
 	if o.MaxPollRecords <= 0 {
-		return 0, errors.New("kafka max-poll-records must be positive")
+		return 0, oops.New("kafka max-poll-records must be positive")
 	}
 	if time.Duration(o.MaxPollRecords)*timeout >= rebalanceTimeout {
-		return 0, fmt.Errorf("kafka max-poll-records %d × handler-timeout %s must stay below the %s rebalance timeout",
+		return 0, oops.Errorf("kafka max-poll-records %d × handler-timeout %s must stay below the %s rebalance timeout",
 			o.MaxPollRecords, timeout, rebalanceTimeout)
 	}
 	return timeout, nil

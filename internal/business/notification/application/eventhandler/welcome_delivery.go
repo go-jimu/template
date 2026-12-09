@@ -32,8 +32,7 @@ func (*WelcomeDeliveryScheduler) Name() string { return "notification.schedule-w
 func (h *WelcomeDeliveryScheduler) Handle(ctx context.Context, requested domain.WelcomeNotificationRequested) error {
 	delivery, err := notificationtask.NewSendWelcomeNotification(requested.NotificationID)
 	if err != nil {
-		return oops.With("notification_id", requested.NotificationID).
-			Wrap(fmt.Errorf("%w: %w", outbox.ErrPermanent, err))
+		return fmt.Errorf("%w: %w", outbox.ErrPermanent, err)
 	}
 	err = h.enqueuer.Enqueue(ctx, delivery)
 	if err == nil || errors.Is(err, task.ErrDuplicate) {
