@@ -1,6 +1,6 @@
-// Package eventhandler reacts to the User context's own Domain Events with a
-// business decision. Publishing an Integration Message is not one: that is a
-// translation in infrastructure/publication.
+// Package eventhandler reacts to the User context's own Domain Events with
+// business decisions; publishing Integration Messages is a translation in
+// infrastructure/publication.
 package eventhandler
 
 import (
@@ -16,19 +16,13 @@ import (
 // RegistrationCounter is the write port of the daily registrations read
 // model.
 type RegistrationCounter interface {
-	// Add counts one registration on day, a UTC date at midnight, in the
-	// transaction of ctx.
+	// Add counts one registration on day, a UTC midnight, in ctx's transaction.
 	Add(ctx context.Context, day time.Time) error
 }
 
-// RegistrationCountHandler projects UserCreated into the number of Users
-// registered per UTC day. It is a must-run handler, so no registration goes
-// uncounted.
-//
-// The Relay runs a record at least once and a count is not idempotent, so
-// Handle adds the count and calls outbox.MarkDone in one transaction on the
-// Outbox's database: the count and the record's progress commit together,
-// and a rerun of a counted event changes nothing.
+// RegistrationCountHandler is the must-run handler that counts Users
+// registered per UTC day. It adds the count and marks its outbox record done
+// in one transaction, so a rerun of a counted event changes nothing.
 type RegistrationCountHandler struct {
 	transactor transaction.Transactor
 	counter    RegistrationCounter
@@ -42,12 +36,10 @@ func NewRegistrationCountHandler(
 	return &RegistrationCountHandler{transactor: transactor, counter: counter}
 }
 
-// Name is the handler's stable name; it keys the handler's outbox records.
+// Name is the stable name that keys the handler's outbox records.
 func (*RegistrationCountHandler) Name() string { return "user.count-daily-registrations" }
 
-// Handle counts the registration on the UTC day the User was created. An
-// event without its creation time fails the same way on every rerun, so it
-// fails its record with outbox.ErrPermanent.
+// Handle counts the registration on its UTC day, failing an event without a creation time with outbox.ErrPermanent.
 func (h *RegistrationCountHandler) Handle(ctx context.Context, created domain.UserCreated) error {
 	if created.OccurredAt.IsZero() {
 		return oops.With("user_id", created.UserID).
@@ -62,8 +54,7 @@ func (h *RegistrationCountHandler) Handle(ctx context.Context, created domain.Us
 	})
 }
 
-// RegistrationDay returns the UTC calendar day of t, at midnight, so a User
-// counts on the same day whatever the time zone of the handling instance.
+// RegistrationDay returns t's UTC calendar day at midnight.
 func RegistrationDay(t time.Time) time.Time {
 	year, month, day := t.UTC().Date()
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)

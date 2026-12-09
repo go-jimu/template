@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package notification.task.v1;
+
+option go_package = "github.com/go-jimu/template/gen/notification/task/v1;notificationtaskv1";
+
+// SendWelcomeNotificationTaskV1 asks a worker to deliver one Welcome
+// Notification. A task may stay queued across deployments: add fields, and
+// never renumber or reuse one.
+message SendWelcomeNotificationTaskV1 {
+  // notification_id identifies the Welcome Notification to deliver.
+  string notification_id = 1;
+}

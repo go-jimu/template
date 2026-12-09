@@ -19,8 +19,7 @@ import (
 	userconnectrpc "github.com/go-jimu/template/internal/business/user/transport/connectrpc"
 )
 
-// newProfileServer serves the public ProfileService over the read side and
-// records the HTTP method of each request.
+// newProfileServer serves the public ProfileService and records each request's HTTP method.
 func newProfileServer(t *testing.T, repository query.Repository) (*httptest.Server, *[]string) {
 	t.Helper()
 	methods := &[]string{}
@@ -38,8 +37,7 @@ func newProfileServer(t *testing.T, repository query.Repository) (*httptest.Serv
 
 var alice = query.User{ID: "0197e113-98c8-7c96-a6cd-1d1fc868825a", Name: "Alice", Email: "alice@example.com"}
 
-// Intent: an app client gets the public profile, id and name only, and the
-// no-side-effect RPC travels as HTTP GET when the client asks for it.
+// An app client gets the public profile without the email, over HTTP GET when it asks.
 func TestGetProfileOverConnectGet(t *testing.T) {
 	server, methods := newProfileServer(t, &queryRepositoryStub{user: alice})
 	client := userpublicv1connect.NewProfileServiceClient(connect.NewClient(connecthttp.NewTransport(server.Client(), server.URL, connecthttp.WithHTTPGet())))
@@ -58,8 +56,7 @@ func TestGetProfileOverConnectGet(t *testing.T) {
 	}
 }
 
-// Intent: a web page calls the RPC with a plain fetch: GET with the JSON
-// message in the query string, and reads a JSON body without the email.
+// A web page calls the RPC with a plain GET fetch and reads a JSON body without the email.
 func TestGetProfileFromWebAsJSON(t *testing.T) {
 	server, _ := newProfileServer(t, &queryRepositoryStub{user: alice})
 
@@ -86,10 +83,7 @@ func TestGetProfileFromWebAsJSON(t *testing.T) {
 	}
 }
 
-// Intent: public outcomes are Connect codes: a missing id is
-// InvalidArgument and an unknown user NotFound, each with a message the
-// client can act on. Any other failure is Internal with a fixed message, so
-// its cause never reaches the client.
+// Public outcomes map to Connect codes, and any other failure is Internal with a fixed message.
 func TestGetProfileErrors(t *testing.T) {
 	tests := []struct {
 		name        string

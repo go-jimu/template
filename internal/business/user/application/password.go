@@ -9,9 +9,7 @@ type ChangePassword struct {
 	NewPassword     string
 }
 
-// ChangePassword replaces a User's password and records PasswordChanged with
-// it. Save's optimistic lock rejects a User changed since the load with
-// domain.ErrConcurrentModification.
+// ChangePassword replaces a User's password and records PasswordChanged, returning domain.ErrConcurrentModification when the User changed since its load.
 func (a *Application) ChangePassword(ctx context.Context, cmd ChangePassword) error {
 	user, err := a.repository.Get(ctx, cmd.UserID)
 	if err != nil {

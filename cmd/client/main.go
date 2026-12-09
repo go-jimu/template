@@ -1,5 +1,6 @@
-// Command client calls a local server once through each contract: it creates
-// a User through the private contract and reads its public profile.
+// Command client calls a local server through each contract: it creates a
+// User through the private contract under a request ID that any retry reuses,
+// and reads the public profile with a cacheable HTTP GET.
 package main
 
 import (
@@ -16,6 +17,7 @@ import (
 	"github.com/go-jimu/template/gen/user/private/v1/userv1connect"
 	userpublicv1 "github.com/go-jimu/template/gen/user/public/v1"
 	"github.com/go-jimu/template/gen/user/public/v1/userpublicv1connect"
+	"github.com/google/uuid"
 	"github.com/samber/oops"
 )
 
@@ -28,9 +30,10 @@ func main() {
 	response, err := client.Create(
 		context.Background(),
 		&userv1.CreateRequest{
-			Name:     "template-user",
-			Password: "change-me-123",
-			Email:    "template@example.com",
+			RequestId: uuid.Must(uuid.NewV7()).String(),
+			Name:      "template-user",
+			Password:  "change-me-123",
+			Email:     "template@example.com",
 		},
 	)
 	if err != nil {
@@ -40,8 +43,6 @@ func main() {
 	userID := response.GetUser().GetId()
 	fmt.Printf("created user: %s\n", userID)
 
-	// A web or app client uses the public contract. GetProfile has no side
-	// effects, so it goes out as a cacheable HTTP GET.
 	profiles := userpublicv1connect.NewProfileServiceClient(connect.NewClient(connecthttp.NewTransport(
 		http.DefaultClient,
 		"http://localhost:8080",

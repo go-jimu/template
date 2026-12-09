@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/go-jimu/components/event"
+	"github.com/go-jimu/components/idempotency"
+	"github.com/go-jimu/components/idempotency/idempotencytest"
 	"github.com/go-jimu/components/transaction"
 	"github.com/go-jimu/components/transaction/transactiontest"
 	"github.com/go-jimu/template/internal/business/user/application"
@@ -13,25 +15,30 @@ import (
 )
 
 type repositoryFake struct {
-	// getInTransaction records whether each Get ran inside a transaction.
 	getInTransaction []bool
 	user             *domain.User
+	saved            *domain.User
 	getErr           error
 	saveErr          error
 	saveCalls        int
 	order            *[]string
-	// inTransaction records whether each Save ran inside a transaction.
-	inTransaction []bool
+	inTransaction    []bool
 }
 
 func (r *repositoryFake) Get(ctx context.Context, _ string) (*domain.User, error) {
 	_, err := transaction.Value(ctx, saveProbe{}, func() bool { return true })
 	r.getInTransaction = append(r.getInTransaction, err == nil)
+	if r.user == nil && r.getErr == nil && r.saved != nil {
+		return r.saved, nil
+	}
 	return r.user, r.getErr
 }
 
-func (r *repositoryFake) Save(ctx context.Context, _ *domain.User) error {
+func (r *repositoryFake) Save(ctx context.Context, user *domain.User) error {
 	r.saveCalls++
+	if r.saveErr == nil {
+		r.saved = user
+	}
 	if r.order != nil {
 		*r.order = append(*r.order, "save")
 	}
@@ -76,11 +83,14 @@ func newApplication(
 	if err != nil {
 		t.Fatal(err)
 	}
-	return application.NewApplication(manager, repository, dispatcher), driver
+	guard, err := idempotency.New(&idempotencytest.Store{Manager: manager}, idempotency.WithTransactor(manager))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return application.NewApplication(manager, repository, dispatcher, guard), driver
 }
 
-// Intent: the User and its events commit in one transaction, so the Outbox
-// records the events exactly when the User is saved.
+// The User and its events commit in one transaction.
 func TestCreateUserSavesAndDispatchesInOneTransaction(t *testing.T) {
 	order := make([]string, 0, 2)
 	repository := &repositoryFake{order: &order}
@@ -88,7 +98,7 @@ func TestCreateUserSavesAndDispatchesInOneTransaction(t *testing.T) {
 	app, driver := newApplication(t, repository, dispatcher)
 
 	result, err := app.CreateUser(context.Background(), application.CreateUser{
-		Name: "Alice", Password: "current-pass", Email: "alice@example.com",
+		RequestID: "request-1", Name: "Alice", Password: "current-pass", Email: "alice@example.com",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +126,7 @@ func TestCreateUserDoesNotDispatchWhenSaveFails(t *testing.T) {
 	app, driver := newApplication(t, &repositoryFake{saveErr: saveErr}, dispatcher)
 
 	_, err := app.CreateUser(context.Background(), application.CreateUser{
-		Name: "Alice", Password: "current-pass", Email: "alice@example.com",
+		RequestID: "request-1", Name: "Alice", Password: "current-pass", Email: "alice@example.com",
 	})
 	if !errors.Is(err, saveErr) {
 		t.Fatalf("CreateUser() error = %v, want %v", err, saveErr)
@@ -129,14 +139,13 @@ func TestCreateUserDoesNotDispatchWhenSaveFails(t *testing.T) {
 	}
 }
 
-// Intent: events that cannot be recorded fail the registration, and the User
-// is rolled back with them, so no User exists without its events.
+// Events that cannot be recorded roll the User back with them.
 func TestCreateUserRollsBackWhenDispatchFails(t *testing.T) {
 	dispatcher := &dispatcherFake{dispatchErr: event.ErrDispatcherClosed}
 	app, driver := newApplication(t, &repositoryFake{}, dispatcher)
 
 	_, err := app.CreateUser(context.Background(), application.CreateUser{
-		Name: "Alice", Password: "current-pass", Email: "alice@example.com",
+		RequestID: "request-1", Name: "Alice", Password: "current-pass", Email: "alice@example.com",
 	})
 	if !errors.Is(err, event.ErrDispatcherClosed) {
 		t.Fatalf("CreateUser() error = %v, want %v", err, event.ErrDispatcherClosed)
@@ -146,9 +155,7 @@ func TestCreateUserRollsBackWhenDispatchFails(t *testing.T) {
 	}
 }
 
-// Intent: the new password and PasswordChanged commit in one transaction, and
-// the load and the password hashing run before it, so it holds only the
-// writes.
+// The new password and PasswordChanged commit in one transaction that holds only the writes.
 func TestChangePasswordSavesAndDispatchesInOneTransaction(t *testing.T) {
 	user, err := domain.NewUser("Alice", "current-pass", "alice@example.com")
 	if err != nil {

@@ -14,10 +14,17 @@ import (
 	"github.com/go-jimu/components/event/inmem"
 	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/components/event/outbox/outboxtest"
+	"github.com/go-jimu/components/idempotency"
+	"github.com/go-jimu/components/idempotency/idempotencytest"
 	"github.com/go-jimu/components/lifecycle"
+	"github.com/go-jimu/components/message/inbox"
+	"github.com/go-jimu/components/message/inbox/inboxtest"
+	"github.com/go-jimu/components/transaction"
+	"github.com/go-jimu/components/transaction/transactiontest"
 	"github.com/go-jimu/template/internal/pkg"
 	"github.com/go-jimu/template/internal/pkg/connectrpc"
 	"github.com/go-jimu/template/internal/pkg/messagebus"
+	"github.com/go-jimu/template/internal/pkg/task"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 )
@@ -26,9 +33,8 @@ type probeEvent struct{}
 
 func (probeEvent) Kind() event.Kind { return "probe" }
 
-// entryPoint is a fake entry point: it records its start and shutdown, checks
-// that the best-effort dispatcher accepts events on both, and exits on its
-// own when told to.
+// entryPoint records its start and shutdown, checks the best-effort dispatcher
+// accepts events on both, and exits on its own when told to.
 type entryPoint struct {
 	name       string
 	journal    *journal
@@ -91,8 +97,8 @@ func (j *journal) snapshot() ([]string, []error) {
 	return slices.Clone(j.entries), slices.Clone(j.errs)
 }
 
-// newLifecycle builds pkg.Lifecycle over a real best-effort dispatcher and
-// Outbox, on an in-memory store, and two fake entry points.
+// newLifecycle builds pkg.Lifecycle over real dispatchers, Guard, and Inbox on
+// in-memory stores, with fake entry points.
 func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal) {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -102,15 +108,31 @@ func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal
 	if err != nil {
 		t.Fatal(err)
 	}
+	guard, err := idempotency.New(new(idempotencytest.Store), idempotency.WithLogger(logger))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager, err := transaction.NewManager(new(transactiontest.Driver))
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages, err := inbox.New(&inboxtest.Store{Manager: manager}, manager, inbox.WithLogger(logger))
+	if err != nil {
+		t.Fatal(err)
+	}
 	record := new(journal)
 	consumer := &entryPoint{name: "consumer", journal: record, bestEffort: bestEffort}
+	worker := &entryPoint{name: "worker", journal: record, bestEffort: bestEffort}
 	server := &entryPoint{name: "server", journal: record, bestEffort: bestEffort}
 	app := fxtest.New(t,
 		fx.Supply(
 			logger,
 			bestEffort,
 			relay,
+			guard,
+			messages,
 			messagebus.Consuming{Service: consumer},
+			task.Working{Service: worker},
 			connectrpc.Serving{Service: server},
 		),
 		pkg.Lifecycle,
@@ -120,16 +142,18 @@ func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal
 
 var _ lifecycle.Exiter = (*entryPoint)(nil)
 
-// Intent: the best-effort dispatcher runs before the entry points start and
-// until they have shut down, and the entry points start in order and shut
-// down in reverse.
+// The best-effort dispatcher outlives the entry points, which start in order and
+// shut down in reverse.
 func TestLifecycleOrdersTheRuntimes(t *testing.T) {
 	app, _, _, record := newLifecycle(t)
 	app.RequireStart()
 	app.RequireStop()
 
 	entries, errs := record.snapshot()
-	want := []string{"start consumer", "start server", "shutdown server", "shutdown consumer"}
+	want := []string{
+		"start consumer", "start worker", "start server",
+		"shutdown server", "shutdown worker", "shutdown consumer",
+	}
 	if !slices.Equal(entries, want) {
 		t.Fatalf("runtime order = %q, want %q", entries, want)
 	}
@@ -138,8 +162,8 @@ func TestLifecycleOrdersTheRuntimes(t *testing.T) {
 	}
 }
 
-// Intent: a runtime that stops serving on its own shuts the process down
-// with a failing exit code, and the others still shut down in order.
+// A runtime that stops on its own shuts the process down with a failing exit
+// code, the others still in order.
 func TestLifecycleShutsDownWhenARuntimeExits(t *testing.T) {
 	app, _, server, record := newLifecycle(t)
 	app.RequireStart()

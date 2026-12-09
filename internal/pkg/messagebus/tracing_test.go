@@ -9,9 +9,8 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// Intent: a record published inside a span carries its traceparent, and the
-// consumer's handler ctx, built by continueRecordTrace from the fetched
-// record, continues that trace; one trace spans producer and consumer.
+// A record published inside a span carries its traceparent, and the consumer's
+// handler continues that trace.
 func TestRecordHandlersContinueThePublishersTrace(t *testing.T) {
 	provider := sdktrace.NewTracerProvider()
 	hooks := tracingHooks(provider, Option{ClientID: "test", ConsumerGroup: "test"})
@@ -39,7 +38,7 @@ func TestRecordHandlersContinueThePublishersTrace(t *testing.T) {
 	}
 }
 
-// Intent: a record without trace context leaves the handler ctx as it is.
+// A record without trace context leaves the handler ctx as it is.
 func TestRecordWithoutTraceLeavesHandlerContext(t *testing.T) {
 	ctx := context.Background()
 	if got := continueRecordTrace(ctx, &kgo.Record{}); got != ctx {

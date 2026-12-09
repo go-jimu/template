@@ -9,13 +9,12 @@ import (
 	"testing"
 
 	outboxxorm "github.com/go-jimu/contrib/event/outbox/xorm"
+	idempotencyxorm "github.com/go-jimu/contrib/idempotency/xorm"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"xorm.io/xorm"
 )
 
-// Intent: the migrations build outbox_records as the Store's own Schema
-// does: the same columns, types, collations, and indexes. A contrib release
-// that changes Schema fails here until a migration follows it.
+// The migrations build outbox_records as the contrib Store's own Schema does.
 func TestMySQLOutboxMigrationsMatchStoreSchema(t *testing.T) {
 	engine := newMySQLEngine(t)
 	db, err := jimuxorm.New(engine)
@@ -37,8 +36,29 @@ func TestMySQLOutboxMigrationsMatchStoreSchema(t *testing.T) {
 	}
 }
 
-// describeTable lists table's collation, columns, and indexes from
-// information_schema, one per line, leaving out names and comments.
+// The migrations build idempotency_records as the contrib Store's own Schema does.
+func TestMySQLIdempotencyMigrationsMatchStoreSchema(t *testing.T) {
+	engine := newMySQLEngine(t)
+	db, err := jimuxorm.New(engine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const probe = "idempotency_records_schema_probe"
+	store, err := idempotencyxorm.New(db, idempotencyxorm.WithTable(probe))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.CreateTable(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	migrated, want := describeTable(t, engine, idempotencyxorm.DefaultTable), describeTable(t, engine, probe)
+	if migrated != want {
+		t.Fatalf("migrated %s:\n%s\nStore.Schema:\n%s", idempotencyxorm.DefaultTable, migrated, want)
+	}
+}
+
+// describeTable lists table's collation, columns, and indexes, one per line, without names or comments.
 func describeTable(t *testing.T, engine *xorm.Engine, table string) string {
 	t.Helper()
 	queries := []string{

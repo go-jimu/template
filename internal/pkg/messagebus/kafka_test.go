@@ -23,9 +23,8 @@ func (handlerStub) Listening() []message.Kind { return []message.Kind{testKind} 
 
 func (h handlerStub) Handle(context.Context, message.Message) error { return h.err }
 
-// Intent: every handler subscribed through the runtime is wrapped in
-// message.Logging, so each handled message gets one Debug record, and a
-// failure is returned unchanged for the consumer's failure policy to log.
+// Every subscribed handler logs each handled message once at Debug and returns
+// its failure unchanged.
 func TestLoggingSubscriberWrapsHandlers(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -71,9 +70,8 @@ func TestLoggingSubscriberWrapsHandlers(t *testing.T) {
 	}
 }
 
-// Intent: failure-policy retry retries a transient handler failure in place
-// for up to retry-max-elapsed, at any attempt, and drops a panic at once;
-// drop drops every failure at once.
+// retry retries a transient failure in place for up to retry-max-elapsed and
+// drops a panic at once; drop drops every failure at once.
 func TestFailurePolicy(t *testing.T) {
 	transient := errors.New("db down")
 	now := time.Now()

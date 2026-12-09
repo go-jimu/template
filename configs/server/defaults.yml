@@ -21,6 +21,16 @@ eventbus:
     max-backoff: 5m
     # How long completed records stay before the Relay purges them.
     retention: 168h
+idempotency:
+  # Names this instance in record leases; empty means the hostname, which is
+  # the pod name in Kubernetes.
+  owner: ${IDEMPOTENCY_OWNER:}
+  # Bounds one execution of a use case; a retry may reclaim the request after
+  # it and run the use case again.
+  lease: 30s
+  # How long a completed request replays its response to retries.
+  retention: 24h
+  purge-interval: 1h
 kafka:
   brokers:
     - ${KAFKA_BROKER:localhost:9092}
@@ -38,6 +48,21 @@ kafka:
   # max-poll-records × handler-timeout stays below it.
   handler-timeout: ${KAFKA_HANDLER_TIMEOUT:5s}
   max-poll-records: 10
+inbox:
+  # How long a consumed message is remembered; a redelivery after it is
+  # applied again, so it exceeds the topics' retention.
+  retention: 168h
+  purge-interval: 1h
+task:
+  redis:
+    addr: ${REDIS_ADDR:localhost:6379}
+    password: ${REDIS_PASSWORD:}
+    db: ${REDIS_DB:0}
+  # How many tasks the worker runs at once.
+  concurrency: 4
+  # How long shutdown waits for running tasks; one still running returns to
+  # its queue and runs again.
+  shutdown-timeout: 8s
 mysql:
   host: ${MYSQL_HOST:localhost}
   port: ${MYSQL_PORT:3306}

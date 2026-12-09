@@ -11,9 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// Intent: UserRegistered carries the registration into the published
-// contract, keyed by the User, at the time the User was created rather than
-// the time of a publish attempt.
+// UserRegistered carries the registration, keyed by the User, at its creation time rather than the publish time.
 func TestUserRegisteredTranslatesUserCreated(t *testing.T) {
 	occurredAt := time.Date(2026, 7, 10, 10, 0, 0, 0, time.UTC)
 	created := domain.UserCreated{
@@ -39,8 +37,7 @@ func TestUserRegisteredTranslatesUserCreated(t *testing.T) {
 	}
 }
 
-// Intent: a retry runs the translation again on the stored event, so it must
-// build the same message every time.
+// A retry rebuilds the same message from the stored event.
 func TestUserRegisteredIsAFunctionOfTheEvent(t *testing.T) {
 	created := domain.UserCreated{UserID: "user-1", Name: "Alice", Email: "alice@example.com", OccurredAt: time.Now()}
 	first, second := publication.UserRegistered(created), publication.UserRegistered(created)
@@ -49,8 +46,7 @@ func TestUserRegisteredIsAFunctionOfTheEvent(t *testing.T) {
 	}
 }
 
-// Intent: PasswordChanged reaches the published contract as the fact alone,
-// keyed by the User, at the time of the change.
+// PasswordChanged publishes the fact alone, keyed by the User, at the time of the change.
 func TestPasswordChangedTranslatesPasswordChanged(t *testing.T) {
 	occurredAt := time.Date(2026, 7, 10, 10, 0, 0, 0, time.UTC)
 

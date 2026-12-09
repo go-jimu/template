@@ -16,12 +16,11 @@ import (
 
 var healthProcedurePrefix = "/" + grpchealth.HealthV1ServiceName + "/"
 
-// Carrier gives every RPC the process logger in its ctx and writes its one
-// completion record, the service's access log. The logger's handler adds the
-// trace_id and span_id of the RPC's span (observe/otel's LogAttrs). Its level
-// follows the outcome: success and client-caused failures at Info, transient
-// ones at Warn, server faults at Error (failureLevel); see "Access log levels"
-// in README.md for why, and "Logging" for what handlers add.
+// Carrier gives every RPC the process logger in its ctx and writes one access
+// log record per RPC, with the span's trace_id and span_id. Its level follows
+// the outcome: success and client-caused failures at Info, transient failures
+// at Warn, server faults and panics at Error; see "Access log levels" in
+// README.md. Health checks pass through unlogged.
 type Carrier struct {
 	logger *slog.Logger
 }
@@ -31,9 +30,8 @@ func NewCarrier(logger *slog.Logger) *Carrier {
 	return &Carrier{logger: logger}
 }
 
-// Intercept returns the server interceptor. It wraps the whole call, unary
-// or streaming, and recovers a handler panic as CodeInternal. Health checks
-// pass through unlogged: probes are not requests.
+// Intercept returns the server interceptor, which recovers a handler panic as
+// CodeInternal.
 func (c *Carrier) Intercept() connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) (err error) {
@@ -81,9 +79,8 @@ func (c *Carrier) Intercept() connect.ServerInterceptor {
 	}
 }
 
-// diagnosis is the error to log for err: the cause behind a *connect.Error,
-// which carries the fields where it entered our code, instead of the message
-// sent to the client; err itself when there is no cause.
+// diagnosis returns the cause behind a *connect.Error, which carries our fields,
+// or err itself.
 func diagnosis(err error) error {
 	var connectErr *connect.Error
 	if errors.As(err, &connectErr) {
@@ -94,10 +91,7 @@ func diagnosis(err error) error {
 	return err
 }
 
-// failureLevel is the log level of a failed RPC by what its code means for
-// the service: Info for an outcome the client caused, answered like any
-// request; Warn for a transient failure of the service or a dependency;
-// Error for a server fault, including a recovered panic.
+// failureLevel returns the access log level for a failed RPC's code.
 func failureLevel(code connect.Code) slog.Level {
 	switch code {
 	case connect.CodeCanceled,

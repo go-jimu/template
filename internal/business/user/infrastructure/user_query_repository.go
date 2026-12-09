@@ -42,7 +42,6 @@ func (r *userQueryRepository) Get(ctx context.Context, userID string) (query.Use
 }
 
 // List returns one keyset page of non-deleted User read models, newest first.
-// It fetches one extra row to tell whether a next page exists.
 func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter) (query.UserPage, error) {
 	session := r.engine.Context(ctx).
 		Cols("id", "name", "email").
@@ -55,7 +54,6 @@ func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter)
 	}
 	rows := make([]userDO, 0, filter.Limit+1)
 	if err := session.Desc("id").Limit(filter.Limit + 1).Find(&rows); err != nil {
-		// The name prefix is personal data: it stays out of the error.
 		return query.UserPage{}, oops.With("operation", "user.query.list").
 			With("after", filter.After).
 			With("limit", filter.Limit).
@@ -74,12 +72,11 @@ func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter)
 	return page, nil
 }
 
-// likeEscaper escapes LIKE's wildcards and its escape character, '!', chosen
-// because it works whatever the server's NO_BACKSLASH_ESCAPES mode.
+// likeEscaper escapes LIKE wildcards with '!', which works whatever the
+// server's NO_BACKSLASH_ESCAPES mode.
 var likeEscaper = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
 
-// escapeLike returns s as a literal LIKE pattern, so a prefix holding % or _
-// matches those characters only.
+// escapeLike returns s as a literal LIKE pattern.
 func escapeLike(s string) string {
 	return likeEscaper.Replace(s)
 }

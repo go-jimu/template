@@ -18,10 +18,10 @@ import (
 	"github.com/samber/oops"
 )
 
-// OutboxConfig configures the Relay. Durations use Go syntax.
+// OutboxConfig configures the Relay; durations use Go syntax.
 type OutboxConfig struct {
-	// Owner names this instance in record leases, at most 191 bytes. Empty
-	// means the hostname, the pod name in Kubernetes.
+	// Owner names this instance in record leases, at most 191 bytes; empty
+	// means the hostname.
 	Owner        string `json:"owner" toml:"owner" yaml:"owner"`
 	Lease        string `json:"lease" toml:"lease" yaml:"lease"`
 	PollInterval string `json:"poll-interval" toml:"poll-interval" yaml:"poll-interval"`
@@ -32,11 +32,9 @@ type OutboxConfig struct {
 	Retention    string `json:"retention" toml:"retention" yaml:"retention"`
 }
 
-// maxOwnerLength is the width of outbox_records.lease_owner; a longer owner
-// fails every insert.
+// maxOwnerLength is the width of outbox_records.lease_owner.
 const maxOwnerLength = 191
 
-// outboxPolicy is OutboxConfig parsed.
 type outboxPolicy struct {
 	lease, pollInterval, minBackoff, maxBackoff, retention time.Duration
 }
@@ -81,10 +79,8 @@ func (c OutboxConfig) parse() (outboxPolicy, error) {
 	return p, nil
 }
 
-// NewOutbox creates the Outbox on the business database: the event.Dispatcher
-// use cases dispatch to, and the Relay pkg.Lifecycle runs. Bounded contexts
-// bind must-run handlers to it with outbox.Bind, which registers their event
-// types in registry. observer traces each handler run.
+// NewOutbox creates the Outbox on the business database, which contexts bind
+// must-run handlers to with outbox.Bind.
 func NewOutbox(
 	config Config,
 	db *jimuxorm.DB,
@@ -118,8 +114,6 @@ func NewOutbox(
 		})),
 		outbox.WithRetention(policy.retention),
 		outbox.WithBestEffort(bestEffort),
-		// A must-run handler stays on the trace of the request that raised the
-		// event, however much later it runs, under a span of its own.
 		outbox.WithPropagator(telemetry.ObservePropagator),
 		outbox.WithObserver(observer),
 	)

@@ -8,13 +8,14 @@ import (
 	"github.com/go-jimu/template/internal/pkg/connectrpc"
 	"github.com/go-jimu/template/internal/pkg/database"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
+	"github.com/go-jimu/template/internal/pkg/idempotency"
 	"github.com/go-jimu/template/internal/pkg/messagebus"
+	"github.com/go-jimu/template/internal/pkg/task"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"go.uber.org/fx"
 )
 
-// Module provides the shared resources and runtimes. Lifecycle runs the
-// runtimes.
+// Module provides the shared resources and runtimes.
 var Module = fx.Module(
 	"internal.pkg",
 	fx.Provide(telemetry.NewTracerProvider),
@@ -26,5 +27,8 @@ var Module = fx.Module(
 	fx.Provide(eventbus.NewBestEffort),
 	fx.Provide(outbox.NewRegistry),
 	fx.Provide(eventbus.NewOutbox),
+	fx.Provide(idempotency.NewGuard),
 	fx.Provide(messagebus.NewKafka),
+	fx.Provide(messagebus.NewInbox),
+	fx.Provide(task.NewTask),
 )

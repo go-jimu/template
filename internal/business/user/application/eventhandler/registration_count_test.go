@@ -19,8 +19,7 @@ import (
 	"github.com/go-jimu/template/internal/business/user/domain"
 )
 
-// counterSpy stands for the read model table: a count takes effect when the
-// transaction it ran in commits.
+// counterSpy stands for the read model table, applying a count when its transaction commits.
 type counterSpy struct {
 	mu   sync.Mutex
 	days []time.Time
@@ -53,9 +52,7 @@ func newManager(t *testing.T) *transaction.Manager {
 	return manager
 }
 
-// Intent: the Relay runs the handler on a committed registration, which is
-// counted once on its UTC day, and the record is done in the same
-// transaction as the count.
+// A committed registration is counted once on its UTC day, in the transaction that marks its record done.
 func TestRegistrationCountHandlerCountsOnTheUTCDay(t *testing.T) {
 	manager := newManager(t)
 	store := &outboxtest.Store{Manager: manager}
@@ -74,10 +71,9 @@ func TestRegistrationCountHandlerCountsOnTheUTCDay(t *testing.T) {
 	go func() { _ = relay.Run(context.Background()) }()
 	t.Cleanup(func() { _ = relay.Shutdown(context.Background()) })
 
-	// 23:30 in UTC-8 is the next day in UTC.
-	occurredAt := time.Date(2026, 7, 10, 23, 30, 0, 0, time.FixedZone("UTC-8", -8*60*60))
+	nextDayInUTC := time.Date(2026, 7, 10, 23, 30, 0, 0, time.FixedZone("UTC-8", -8*60*60))
 	err = manager.Within(context.Background(), func(ctx context.Context) error {
-		return relay.Dispatch(ctx, domain.UserCreated{UserID: "user-1", OccurredAt: occurredAt})
+		return relay.Dispatch(ctx, domain.UserCreated{UserID: "user-1", OccurredAt: nextDayInUTC})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -93,8 +89,7 @@ func TestRegistrationCountHandlerCountsOnTheUTCDay(t *testing.T) {
 	}
 }
 
-// Intent: an event without its creation time cannot be counted on any day,
-// so it fails its record instead of retrying forever.
+// An event without its creation time fails its record instead of retrying forever.
 func TestRegistrationCountHandlerRejectsEventsWithoutATime(t *testing.T) {
 	counter := new(counterSpy)
 	handler := eventhandler.NewRegistrationCountHandler(newManager(t), counter)
@@ -108,8 +103,7 @@ func TestRegistrationCountHandlerRejectsEventsWithoutATime(t *testing.T) {
 	}
 }
 
-// Intent: a failed count is returned for the Relay to retry; its transaction
-// rolls back, so the event is not marked done.
+// A failed count rolls back and is returned for the Relay to retry.
 func TestRegistrationCountHandlerReturnsCountFailure(t *testing.T) {
 	countErr := errors.New("lock wait timeout")
 	handler := eventhandler.NewRegistrationCountHandler(newManager(t), &counterSpy{err: countErr})
@@ -120,7 +114,6 @@ func TestRegistrationCountHandlerReturnsCountFailure(t *testing.T) {
 	}
 }
 
-// Intent: the registration day is the UTC calendar date, at midnight.
 func TestRegistrationDay(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 30, 0, 0, time.FixedZone("UTC+8", 8*60*60))
 	if got, want := eventhandler.RegistrationDay(at), time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC); !got.Equal(want) {

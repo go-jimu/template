@@ -1,6 +1,20 @@
 // Package database opens the business MySQL database: the shared xorm
-// engine, the go-jimu transaction Manager over it, and the column types of
-// its tables.
+// engine over a traced connection pool, the go-jimu transaction Manager over
+// it, and the column types of its tables.
+//
+// The engine stays open on stop: MySQL rolls back any transaction still open
+// when the process exits, so closing the pool would only risk closing it under
+// work still draining.
+//
+// Tracing: the pool makes one client span per statement, prepare, transaction
+// begin, commit, and rollback, holding the SQL text with placeholders and never
+// argument values, which carry personal data. A span starts only under a
+// caller span (an RPC, a Message Handler, a Domain Event handler run), so the
+// startup ping and the Relay's polling start no one-span traces. DSN leaves
+// interpolateParams off, so a statement with arguments shows as
+// "sql.conn.prepare" then "sql.stmt.query" or "sql.stmt.exec"; turning it on
+// would leave such statements untraced, which
+// TestMySQLTracesStatementsUnderCallerSpan catches.
 package database
 
 import (
@@ -13,16 +27,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/XSAM/otelsql"
 	"github.com/go-jimu/components/transaction"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-sql-driver/mysql"
 	"github.com/samber/oops"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/fx"
 	"xorm.io/xorm"
+	"xorm.io/xorm/core"
 )
 
-// Option configures the MySQL connection pool. MaxIdleTime and MaxLifetime
-// use Go duration syntax.
+// Option configures the MySQL connection pool; durations use Go syntax.
 type Option struct {
 	Host         string `json:"host" yaml:"host" toml:"host"`
 	Port         int    `json:"port,string" yaml:"port" toml:"port"`
@@ -47,7 +63,6 @@ func (o Option) Validate() error {
 		return errors.New("mysql user is required")
 	}
 	if strings.Contains(o.User, ":") {
-		// The DSN separates user from password at the first colon.
 		return errors.New("mysql user cannot contain ':'")
 	}
 	if o.Database == "" {
@@ -72,9 +87,8 @@ func (o Option) Validate() error {
 	return nil
 }
 
-// DSN returns the go-sql-driver/mysql data source name of the option. The
-// driver's Config formats it, so an IPv6 host is bracketed and the user,
-// password, and database name keep their exact values.
+// DSN returns the option's go-sql-driver/mysql data source name, formatted by
+// the driver's Config.
 func (o Option) DSN() string {
 	cfg := mysql.NewConfig()
 	cfg.User = o.User
@@ -84,26 +98,30 @@ func (o Option) DSN() string {
 	cfg.DBName = o.Database
 	cfg.ParseTime = true
 	cfg.Loc = time.UTC
-	// Charset only records the connection charset; it cannot fail.
 	_ = cfg.Apply(mysql.Charset("utf8mb4", ""))
 	return cfg.FormatDSN()
 }
 
-// NewMySQLDriver creates the shared xorm engine and pings it on start. It
-// leaves the engine open on stop: MySQL rolls back a transaction still open
-// when the process exits, so closing the pool adds no guarantee to running
-// work, only the risk of closing it under work still draining (database/sql:
-// "It is rare to Close a DB").
+// NewMySQLDriver creates the shared xorm engine over a pool traced with
+// tracerProvider and pings it on start.
 func NewMySQLDriver(
 	lifecycle fx.Lifecycle,
 	option Option,
 	logger *slog.Logger,
+	tracerProvider trace.TracerProvider,
 ) (*xorm.Engine, error) {
 	if err := option.Validate(); err != nil {
 		return nil, err
 	}
-	engine, err := xorm.NewEngine("mysql", option.DSN())
+	pool, err := otelsql.Open("mysql", option.DSN(), tracing(tracerProvider)...)
 	if err != nil {
+		return nil, oops.With("host", option.Host).
+			With("database", option.Database).
+			Wrap(err)
+	}
+	engine, err := xorm.NewEngineWithDB("mysql", option.DSN(), core.FromDB(pool))
+	if err != nil {
+		_ = pool.Close()
 		return nil, oops.With("host", option.Host).
 			With("database", option.Database).
 			Wrap(err)
@@ -154,14 +172,14 @@ func NewMySQLDriver(
 	return engine, nil
 }
 
-// NewDB wraps the engine for go-jimu transactions: repositories take their
-// session from DB.Session, so they write in the use case's transaction.
+// NewDB wraps the engine so repositories take their session from DB.Session and
+// write in the use case's transaction.
 func NewDB(engine *xorm.Engine) (*jimuxorm.DB, error) {
 	return jimuxorm.New(engine)
 }
 
-// NewTransactor returns the transaction Manager of db, whose Within use cases
-// run their writes in.
+// NewTransactor returns db's transaction Manager, whose Within use cases run
+// their writes in.
 func NewTransactor(db *jimuxorm.DB) transaction.Transactor {
 	return db.Manager()
 }

@@ -9,7 +9,7 @@ test:
 # integration starts MySQL with testcontainers, so it needs Docker.
 .PHONY: integration
 integration:
-	go test -race -tags integration -run MySQL ./internal/business/user/infrastructure/...
+	go test -race -tags integration -run MySQL ./internal/business/... ./internal/pkg/database/...
 
 .PHONY: vet
 vet:

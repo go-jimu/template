@@ -8,8 +8,8 @@ import (
 	"xorm.io/xorm/log"
 )
 
-// XormSlog is the xorm log.Logger that writes through slog, as the "xorm"
-// component. Its level is the handler's: SetLevel cannot change it.
+// XormSlog is the xorm log.Logger that writes through slog; its level is the
+// handler's, so SetLevel changes nothing.
 type XormSlog struct {
 	logger *slog.Logger
 	isShow bool
@@ -31,10 +31,8 @@ func (l *XormSlog) Debugf(format string, v ...any) {
 	l.logger.Debug(fmt.Sprintf(format, v...))
 }
 
-// Error and Errorf log at Error: xorm reports through them errors it logs
-// rather than returns, such as a failed sql.Scanner.Scan (xorm then falls
-// back to its own conversion) or a failed version or auto-increment
-// write-back after an insert.
+// Error logs at Error the failures xorm reports instead of returning, such as a
+// failed write-back after an insert.
 func (l *XormSlog) Error(v ...any) {
 	l.logger.Error(
 		"xorm reported an error",
@@ -65,8 +63,7 @@ func (l *XormSlog) Warnf(format string, v ...any) {
 	l.logger.Warn(fmt.Sprintf(format, v...))
 }
 
-// Level returns the most verbose level the handler enables, or LOG_OFF when
-// it enables none.
+// Level returns the most verbose level the handler enables, or LOG_OFF.
 func (l *XormSlog) Level() log.LogLevel {
 	for _, level := range []slog.Level{slog.LevelDebug, slog.LevelInfo, slog.LevelWarn, slog.LevelError} {
 		if l.logger.Enabled(context.TODO(), level) {
@@ -89,8 +86,7 @@ func (l *XormSlog) SetLevel(level log.LogLevel) {
 	l.logger.Warn("cannot set level for slog after created")
 }
 
-// ShowSQL turns SQL logging on, or sets it to show[0], as xorm's own
-// loggers do.
+// ShowSQL sets SQL logging to show[0], or on when show is empty.
 func (l *XormSlog) ShowSQL(show ...bool) {
 	l.isShow = len(show) == 0 || show[0]
 }

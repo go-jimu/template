@@ -2,8 +2,7 @@ package application
 
 import "github.com/go-jimu/template/internal/business/user/domain"
 
-// User is a write use case's result for Transport adapters. It carries no
-// Version: Save leaves the Aggregate's Version stale (see domain.Repository).
+// User is a write use case's result for Transport adapters.
 type User struct {
 	ID    string
 	Name  string

@@ -8,11 +8,11 @@ import (
 	"github.com/go-jimu/template/internal/pkg/database"
 )
 
-// at is a time with sub-millisecond precision, which storage drops.
+// at has sub-millisecond precision, which storage drops.
 var at = time.Date(2026, 12, 8, 15, 33, 10, 123_456_789, time.UTC)
 
-// Intent: a Timestamp round-trips as Unix milliseconds through both paths
-// xorm may take, database/sql's Valuer and Scanner and its own Conversion.
+// A Timestamp round-trips as Unix milliseconds through database/sql and through
+// xorm's Conversion.
 func TestTimestampRoundTrip(t *testing.T) {
 	want := at.Truncate(time.Millisecond)
 
@@ -35,15 +35,14 @@ func TestTimestampRoundTrip(t *testing.T) {
 	}
 }
 
-// Intent: UnixEpoch is stored as 0, the deleted_at of a live row.
+// UnixEpoch is stored as 0.
 func TestUnixEpochIsZero(t *testing.T) {
 	if value, _ := database.NewTimestamp(database.UnixEpoch).Value(); value != int64(0) {
 		t.Fatalf("Value() of UnixEpoch = %v, want 0", value)
 	}
 }
 
-// Intent: a NOT NULL Timestamp rejects NULL and values that are not Unix
-// milliseconds, instead of reading them as some time.
+// A Timestamp rejects NULL and values that are not Unix milliseconds.
 func TestTimestampRejectsUnexpectedValues(t *testing.T) {
 	for _, src := range []any{nil, "1700000000000", []byte("soon"), 1.5} {
 		var ts database.Timestamp
@@ -57,8 +56,8 @@ func TestTimestampRejectsUnexpectedValues(t *testing.T) {
 	}
 }
 
-// Intent: a NullTimestamp maps the zero time to NULL and NULL to invalid on
-// both paths, and round-trips a valid time as Unix milliseconds.
+// A NullTimestamp maps the zero time and NULL to invalid on both paths, and a
+// reused value read as NULL forgets its time.
 func TestNullTimestamp(t *testing.T) {
 	invalid := database.NewNullTimestamp(time.Time{})
 	if invalid.Valid {
@@ -90,7 +89,6 @@ func TestNullTimestamp(t *testing.T) {
 		t.Fatalf("FromDB(%q) = %+v, %v, want valid %v", data, converted, err, want)
 	}
 
-	// A reused value read as NULL forgets its earlier time.
 	if err = scanned.Scan(nil); err != nil || scanned != (database.NullTimestamp{}) {
 		t.Fatalf("Scan(nil) = %+v, %v, want invalid", scanned, err)
 	}

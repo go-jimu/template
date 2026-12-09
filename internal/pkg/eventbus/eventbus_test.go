@@ -97,15 +97,15 @@ type loggingHandler struct {
 
 func (*loggingHandler) Listening() []event.Kind { return []event.Kind{"test.event"} }
 
-// Handle logs the way the template's handlers do: through the ctx logger,
-// naming the event itself.
+// Handle logs through the ctx logger and names the event itself, as the
+// template's handlers do.
 func (h *loggingHandler) Handle(ctx context.Context, ev event.Event) {
 	logging.FromContext(ctx).InfoContext(ctx, "handled", slog.String("event_kind", string(ev.Kind())))
 	h.handled <- struct{}{}
 }
 
-// Intent: the handler's ctx logger carries the eventbus component, and a
-// handler that names its event logs event_kind once, not twice.
+// A handler's ctx logger carries the eventbus component, so a handler naming its
+// event logs event_kind once.
 func TestHandlerContextLoggerHasComponentOnly(t *testing.T) {
 	var logs bytes.Buffer
 	dispatcher, subscriber, err := eventbus.NewBestEffort(
@@ -145,9 +145,8 @@ func (h *traceHandler) Handle(ctx context.Context, _ event.Event) {
 	h.traced <- trace.SpanContextFromContext(ctx)
 }
 
-// Intent: a Domain Event handler continues the trace of the request that
-// dispatched the event, under a span of its own, so what it does and publishes
-// stays on that trace.
+// A Domain Event handler runs under a span of its own on the dispatching
+// request's trace.
 func TestHandlerContinuesTheDispatchersTrace(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
@@ -183,8 +182,8 @@ func TestHandlerContinuesTheDispatchersTrace(t *testing.T) {
 	}
 }
 
-// endedSpan waits for the span with id to end: the dispatcher ends a
-// handler's span after Handle returns.
+// endedSpan waits for the span with id to end, which happens after Handle
+// returns.
 func endedSpan(t *testing.T, recorder *tracetest.SpanRecorder, id trace.SpanID) sdktrace.ReadOnlySpan {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)

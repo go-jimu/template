@@ -12,6 +12,7 @@ import (
 	"github.com/go-jimu/template/gen/user/private/v1/userv1connect"
 	"github.com/go-jimu/template/internal/business/user/application"
 	"github.com/go-jimu/template/internal/business/user/application/query"
+	"github.com/google/uuid"
 	"github.com/samber/oops"
 )
 
@@ -28,15 +29,21 @@ func NewHandler(app *application.Application, users *query.Users) userv1connect.
 	return &Handler{application: app, users: users}
 }
 
-// Create maps the protocol request to the CreateUser command.
+// Create maps the request to CreateUser, rejecting a request_id that is not a non-nil UUID and passing its canonical form, so one UUID in two spellings is one request.
 func (h *Handler) Create(
 	ctx context.Context,
 	request *userv1.CreateRequest,
 ) (*userv1.CreateResponse, error) {
+	requestID, err := uuid.Parse(request.GetRequestId())
+	if err != nil || requestID == uuid.Nil {
+		return nil, publicError(connect.CodeInvalidArgument,
+			oops.With("field", "request_id").Errorf("request_id must be a UUID"))
+	}
 	result, err := h.application.CreateUser(ctx, application.CreateUser{
-		Name:     request.GetName(),
-		Password: request.GetPassword(),
-		Email:    request.GetEmail(),
+		RequestID: requestID.String(),
+		Name:      request.GetName(),
+		Password:  request.GetPassword(),
+		Email:     request.GetEmail(),
 	})
 	if err != nil {
 		return nil, mapError(err)

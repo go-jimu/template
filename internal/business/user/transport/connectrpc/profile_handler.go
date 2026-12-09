@@ -11,8 +11,7 @@ import (
 )
 
 // ProfileHandler serves the public ProfileService contract to web and app
-// clients. It reads through the same query.Users as UserService and maps the
-// result to the public view, which leaves out the email.
+// clients through the same query.Users as UserService.
 type ProfileHandler struct {
 	users *query.Users
 }

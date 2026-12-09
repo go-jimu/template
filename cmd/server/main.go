@@ -1,6 +1,6 @@
-// Command server runs the service: it loads configs/server, selects the
-// bounded-context modules, sets process timeouts, and runs Fx. Run it from
-// the repository root.
+// Command server runs the service from the repository root: it loads
+// configs/server, tags logs with the trace of their ctx, and runs the
+// bounded-context modules on Fx.
 package main
 
 import (
@@ -17,28 +17,31 @@ import (
 	"github.com/go-jimu/template/internal/pkg/connectrpc"
 	"github.com/go-jimu/template/internal/pkg/database"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
+	"github.com/go-jimu/template/internal/pkg/idempotency"
 	"github.com/go-jimu/template/internal/pkg/messagebus"
+	"github.com/go-jimu/template/internal/pkg/task"
 	"github.com/samber/oops"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxevent"
 )
 
-// Option aggregates component-owned runtime options for Fx injection.
+// Option holds each component's configuration section.
 type Option struct {
 	fx.Out
-	Logger   logging.Options   `json:"logger" toml:"logger" yaml:"logger"`
-	MySQL    database.Option   `json:"mysql" toml:"mysql" yaml:"mysql"`
-	EventBus eventbus.Config   `json:"eventbus" toml:"eventbus" yaml:"eventbus"`
-	Kafka    messagebus.Option `json:"kafka" toml:"kafka" yaml:"kafka"`
-	Connect  connectrpc.Option `json:"connect" toml:"connect" yaml:"connect"`
+	Logger      logging.Options        `json:"logger" toml:"logger" yaml:"logger"`
+	MySQL       database.Option        `json:"mysql" toml:"mysql" yaml:"mysql"`
+	EventBus    eventbus.Config        `json:"eventbus" toml:"eventbus" yaml:"eventbus"`
+	Idempotency idempotency.Config     `json:"idempotency" toml:"idempotency" yaml:"idempotency"`
+	Kafka       messagebus.Option      `json:"kafka" toml:"kafka" yaml:"kafka"`
+	Inbox       messagebus.InboxConfig `json:"inbox" toml:"inbox" yaml:"inbox"`
+	Task        task.Config            `json:"task" toml:"task" yaml:"task"`
+	Connect     connectrpc.Option      `json:"connect" toml:"connect" yaml:"connect"`
 }
 
-// configDirectory is relative to the repository root, where the server runs.
 const configDirectory = "./configs/server"
 
-// application lists the modules in start order. pkg.Lifecycle comes last, so
-// the bounded contexts have bound their handlers before it starts the
-// runtimes.
+// application lists the modules in start order, with pkg.Lifecycle last so
+// every handler is bound before the runtimes start.
 func application(option Option) fx.Option {
 	return fx.Options(
 		fx.Supply(option),
@@ -53,9 +56,7 @@ func application(option Option) fx.Option {
 	)
 }
 
-// fxLogger logs Fx's events through the process logger: the dependency graph,
-// such as each provide, invoke, and hook, at Debug, and errors, such as a
-// failed constructor or start hook, at Error.
+// fxLogger logs Fx's events at Debug and its errors at Error.
 func fxLogger(logger *slog.Logger) fxevent.Logger {
 	fxLogger := &fxevent.SlogLogger{Logger: logger.With(slog.String("component", "fx"))}
 	fxLogger.UseLogLevel(slog.LevelDebug)
@@ -63,7 +64,6 @@ func fxLogger(logger *slog.Logger) fxevent.Logger {
 }
 
 func main() {
-	// Every log written with the ctx of traced work names its trace and span.
 	logging.Apply(logging.WithHandleFunc(otelobs.LogAttrs))
 	var option Option
 	if err := loader.Load(

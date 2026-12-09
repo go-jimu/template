@@ -20,6 +20,7 @@ import (
 	"github.com/go-jimu/template/internal/business/user/infrastructure/publication"
 	"github.com/go-jimu/template/internal/pkg/database"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
+	"github.com/go-jimu/template/internal/pkg/idempotency"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -40,10 +41,7 @@ func (p publishedMessages) Publish(ctx context.Context, m message.Message) error
 	return nil
 }
 
-// Intent: registration commits the User and its outbox record together, the
-// Relay publishes UserRegisteredV1 under the record's stable message ID, and a
-// rolled back registration leaves neither. The handler runs under a span of
-// its own on the registration's trace.
+// Registration commits the User, its outbox records, and its replay snapshot together, and the Relay publishes UserRegisteredV1 under a stable message ID on the registration's trace.
 func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	engine := newMySQLEngine(t)
 	db, err := jimuxorm.New(engine)
@@ -82,7 +80,13 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	repository := NewUserRepository(db)
-	app := application.NewApplication(transactor, repository, dispatcher)
+	guard, err := idempotency.NewGuard(idempotency.Config{
+		Owner: "integration", Lease: "30s", Retention: "24h", PurgeInterval: "1h",
+	}, db, transactor, logger, observer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := application.NewApplication(transactor, repository, dispatcher, guard)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -94,17 +98,31 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		_ = bestEffort.Shutdown(closeCtx)
 	})
 
-	// The first registration and the ID its message was published under.
 	var registered domain.UserCreated
 	var registeredID string
 
 	t.Run("committed registration is published once", func(t *testing.T) {
 		requestCtx, request := provider.Tracer("test").Start(ctx, "request")
-		created, err := app.CreateUser(requestCtx, application.CreateUser{
-			Name: "Outbox", Password: "current-pass", Email: "outbox@example.com",
-		})
+		command := application.CreateUser{
+			RequestID: "registration-outbox", Name: "Outbox", Password: "current-pass", Email: "outbox@example.com",
+		}
+		created, err := app.CreateUser(requestCtx, command)
 		if err != nil {
 			t.Fatal(err)
+		}
+		retried, err := app.CreateUser(requestCtx, command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if retried.ID != created.ID {
+			t.Fatalf("retried User %q, want the first %q", retried.ID, created.ID)
+		}
+		var completed int
+		if _, err = engine.SQL("SELECT COUNT(*) FROM idempotency_records WHERE scope = 'user.create' AND status = 2").Get(&completed); err != nil {
+			t.Fatal(err)
+		}
+		if completed != 1 {
+			t.Fatalf("completed registration requests = %d, want 1", completed)
 		}
 
 		request.End()
@@ -129,9 +147,11 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 			t.Fatalf("handler trace = %s, want the registration's %s", got.span.TraceID(), request.SpanContext().TraceID())
 		}
 		handled := endedSpan(t, recorder, got.span.SpanID())
-		if handled.Name() != "event.outbox.handle" || handled.Parent().SpanID() != request.SpanContext().SpanID() {
-			t.Fatalf("handler span %q has parent %s, want event.outbox.handle under the registration span %s",
-				handled.Name(), handled.Parent().SpanID(), request.SpanContext().SpanID())
+		executed := endedSpan(t, recorder, handled.Parent().SpanID())
+		if handled.Name() != "event.outbox.handle" || executed.Name() != "idempotency.execute" ||
+			executed.Parent().SpanID() != request.SpanContext().SpanID() {
+			t.Fatalf("handler span %q under %q under %s, want event.outbox.handle under the Guard's span under the registration span %s",
+				handled.Name(), executed.Name(), executed.Parent().SpanID(), request.SpanContext().SpanID())
 		}
 		select {
 		case again := <-published:
@@ -139,8 +159,6 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		default:
 		}
 
-		// The count handler's record is done in the transaction that
-		// counted the registration, once.
 		var countRecordID string
 		if _, err = engine.SQL("SELECT id FROM outbox_records WHERE handler = ?", counts.Name()).Get(&countRecordID); err != nil {
 			t.Fatal(err)
@@ -180,7 +198,6 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		if _, err = engine.SQL("SELECT COUNT(*) FROM outbox_records").Get(&records); err != nil {
 			t.Fatal(err)
 		}
-		// One record per must-run handler, publication and count.
 		if records != 2 {
 			t.Fatalf("outbox records = %d, want only the committed registration's 2", records)
 		}
@@ -188,13 +205,13 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 
 	t.Run("committed password change is published", func(t *testing.T) {
 		created, err := app.CreateUser(ctx, application.CreateUser{
-			Name: "Changer", Password: "current-pass", Email: "changer@example.com",
+			RequestID: "registration-changer", Name: "Changer", Password: "current-pass", Email: "changer@example.com",
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		select {
-		case <-published: // UserRegisteredV1 of the new User
+		case <-published:
 		case <-time.After(10 * time.Second):
 			t.Fatal("UserRegisteredV1 was not published")
 		}
@@ -215,7 +232,6 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		}
 	})
 
-	// Last: the extra records would change the counts above.
 	t.Run("a registration dispatched again is published under the same message ID", func(t *testing.T) {
 		if registeredID == "" {
 			t.Skip("the first registration was not published")
@@ -254,8 +270,7 @@ func waitForStatus(t *testing.T, engine *xorm.Engine, recordID string, want outb
 	}
 }
 
-// endedSpan waits for the span with id to end: the Relay ends a handler's
-// span after Handle returns.
+// endedSpan waits for the span with id to end, since the Relay ends a handler's span after Handle returns.
 func endedSpan(t *testing.T, recorder *tracetest.SpanRecorder, id trace.SpanID) sdktrace.ReadOnlySpan {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)

@@ -14,14 +14,13 @@ import (
 
 type (
 	// Timestamp is a time stored as Unix milliseconds in a BIGINT NOT NULL
-	// column. Precision below a millisecond is dropped, and a scanned Time is
-	// in the local time zone.
+	// column; a scanned Time is in the local time zone.
 	Timestamp struct {
 		Time time.Time
 	}
 
-	// NullTimestamp is a [Timestamp] in a nullable BIGINT column: NULL reads
-	// and writes as Valid false.
+	// NullTimestamp is a [Timestamp] in a nullable BIGINT column, NULL when
+	// Valid is false.
 	NullTimestamp struct {
 		Time  time.Time
 		Valid bool
@@ -39,10 +38,9 @@ var (
 
 var (
 	// ErrUnexpectedType means a column value is neither an integer nor
-	// decimal text, or is NULL where a [Timestamp] needs a value.
+	// decimal text, or is NULL for a [Timestamp].
 	ErrUnexpectedType = errors.New("unexpected data type")
-	// UnixEpoch is the time stored as 0, such as the deleted_at of a row
-	// that is not deleted.
+	// UnixEpoch is the time stored as 0, such as an undeleted row's deleted_at.
 	UnixEpoch = time.UnixMilli(0)
 )
 
@@ -51,8 +49,8 @@ func NewTimestamp(t time.Time) Timestamp {
 	return Timestamp{Time: t}
 }
 
-// NewNullTimestamp returns t as a valid [NullTimestamp], or an invalid one,
-// stored as NULL, when t is the zero time.
+// NewNullTimestamp returns t as a [NullTimestamp], invalid when t is the zero
+// time.
 func NewNullTimestamp(t time.Time) NullTimestamp {
 	if t.IsZero() {
 		return NullTimestamp{}
@@ -93,8 +91,8 @@ func (ts NullTimestamp) Value() (driver.Value, error) {
 	return ts.Time.UnixMilli(), nil
 }
 
-// Scan reads Unix milliseconds, as an integer or decimal text; NULL leaves
-// ts invalid.
+// Scan reads Unix milliseconds as an integer or decimal text, leaving ts invalid
+// on NULL.
 func (ts *NullTimestamp) Scan(src any) error {
 	if src == nil {
 		*ts = NullTimestamp{}
@@ -108,8 +106,8 @@ func (ts *NullTimestamp) Scan(src any) error {
 	return nil
 }
 
-// ToDB returns the time in Unix milliseconds as decimal text, or nil when ts
-// is invalid.
+// ToDB returns the time in Unix milliseconds as decimal text, or nil when ts is
+// invalid.
 func (ts NullTimestamp) ToDB() ([]byte, error) {
 	if !ts.Valid {
 		return nil, nil
@@ -126,8 +124,7 @@ func (ts *NullTimestamp) FromDB(data []byte) error {
 	return ts.Scan(data)
 }
 
-// parseMillis reads Unix milliseconds from an integer, or from decimal text
-// as a text-protocol driver or xorm's FromDB passes it.
+// parseMillis reads Unix milliseconds from an integer or decimal text.
 func parseMillis(src any) (time.Time, error) {
 	switch v := src.(type) {
 	case int64:

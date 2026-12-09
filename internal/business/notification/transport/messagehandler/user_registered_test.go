@@ -5,19 +5,19 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strings"
 	"testing"
 
 	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
-	"github.com/go-jimu/template/internal/business/notification/application"
 	"github.com/go-jimu/template/internal/business/notification/transport/messagehandler"
 	"github.com/samber/oops"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func TestUserRegisteredHandlerAcceptsValidPublishedContract(t *testing.T) {
+// A valid message requests one notification under its message ID, however
+// often it is delivered.
+func TestUserRegisteredHandlerRequestsOneWelcomePerMessage(t *testing.T) {
 	payload := &userintegrationv1.UserRegisteredV1{
 		UserId:     "user-1",
 		Name:       "Alice",
@@ -28,24 +28,16 @@ func TestUserRegisteredHandlerAcceptsValidPublishedContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := messagehandler.NewUserRegisteredHandler(
-		application.NewApplication(),
-	)
-	var logs bytes.Buffer
-	ctx := logging.NewContext(
-		context.Background(),
-		slog.New(slog.NewJSONHandler(&logs, nil)),
-	)
-	if err = handler.Handle(ctx, integrationMessage, payload); err != nil {
-		t.Fatal(err)
-	}
-	for _, field := range []string{
-		`"operation":"notification.send_welcome"`,
-		`"reference":"` + integrationMessage.ID() + `"`,
-	} {
-		if !strings.Contains(logs.String(), field) {
-			t.Fatalf("notification log %q does not contain %s", logs.String(), field)
+	app, repository := newApplication(t)
+	handler := messagehandler.NewUserRegisteredHandler(app)
+	for range 2 {
+		if err = handler.Handle(context.Background(), integrationMessage, payload); err != nil {
+			t.Fatal(err)
 		}
+	}
+	if len(repository.saved) != 1 || repository.saved[0].Reference != integrationMessage.ID() ||
+		repository.saved[0].Recipient.Address != "alice@example.com" {
+		t.Fatalf("saved = %#v, want one notification referencing %s", repository.saved, integrationMessage.ID())
 	}
 }
 
@@ -55,9 +47,8 @@ func TestUserRegisteredHandlerRejectsIncompleteContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := messagehandler.NewUserRegisteredHandler(
-		application.NewApplication(),
-	)
+	app, _ := newApplication(t)
+	handler := messagehandler.NewUserRegisteredHandler(app)
 	var logs bytes.Buffer
 	ctx := logging.NewContext(
 		context.Background(),
@@ -78,9 +69,7 @@ func TestUserRegisteredHandlerRejectsIncompleteContract(t *testing.T) {
 	}
 }
 
-// Intent: every way a payload breaks the published contract fails the same on
-// redelivery, so the error matches message.ErrPermanent and the consumer does
-// not retry it.
+// Every published-contract violation matches message.ErrPermanent.
 func TestUserRegisteredHandlerMarksContractViolationsPermanent(t *testing.T) {
 	valid := func() *userintegrationv1.UserRegisteredV1 {
 		return &userintegrationv1.UserRegisteredV1{
@@ -107,7 +96,8 @@ func TestUserRegisteredHandlerMarksContractViolationsPermanent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			handler := messagehandler.NewUserRegisteredHandler(application.NewApplication())
+			app, _ := newApplication(t)
+			handler := messagehandler.NewUserRegisteredHandler(app)
 
 			err = handler.Handle(context.Background(), integrationMessage, tc.payload)
 			if !errors.Is(err, message.ErrPermanent) {

@@ -5,23 +5,21 @@ import (
 	"errors"
 
 	"connectrpc.com/connect/v2"
+	"github.com/go-jimu/components/idempotency"
 	"github.com/go-jimu/components/transaction"
 	"github.com/go-jimu/template/internal/business/user/domain"
 )
 
-// mapError translates an Application error into the Connect error sent to the
-// client. Outcomes the client can act on carry the error's message; any other
-// error becomes CodeInternal with a fixed message. The original error stays
-// the cause, never sent but visible to errors.Is and the interceptor's log.
-//
-// Transaction outcomes and context ends carry a fixed message, since they
-// wrap the driver's or the network's error, such as a dial address. An
-// unknown commit outcome is matched first: a commit cut short by a canceled
-// ctx may still have committed, so the client checks before it retries.
+// mapError translates an Application error into a Connect error that sends only messages the client can act on, matching an unknown commit outcome before a context end, since a canceled commit may have committed.
 func mapError(err error) error {
 	switch {
 	case errors.Is(err, transaction.ErrOutcomeUnknown):
-		return connect.NewError(connect.CodeUnknown, "commit outcome unknown; check before retrying").WithCause(err)
+		return connect.NewError(connect.CodeUnknown,
+			"outcome unknown; retry with the same request_id, or check before retrying a request without one").WithCause(err)
+	case errors.Is(err, idempotency.ErrInProgress), errors.Is(err, idempotency.ErrLeaseLost):
+		return connect.NewError(connect.CodeAborted, "a request with this request_id is still running; retry later").WithCause(err)
+	case errors.Is(err, idempotency.ErrFingerprintMismatch):
+		return connect.NewError(connect.CodeInvalidArgument, "request_id was already used for a different request").WithCause(err)
 	case errors.Is(err, transaction.ErrConflict):
 		return connect.NewError(connect.CodeAborted, "transaction conflict; retry").WithCause(err)
 	case errors.Is(err, context.Canceled):
@@ -41,8 +39,7 @@ func mapError(err error) error {
 	}
 }
 
-// publicError sends err's message to the client under code and keeps err as
-// the cause, so its fields reach the log.
+// publicError sends err's message to the client under code, keeping err as the cause for the log.
 func publicError(code connect.Code, err error) *connect.Error {
 	return connect.NewError(code, err.Error()).WithCause(err)
 }

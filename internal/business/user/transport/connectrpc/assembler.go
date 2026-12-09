@@ -17,13 +17,12 @@ func readUserToProto(user query.User) *userv1.User {
 	return &userv1.User{Id: user.ID, Name: user.Name, Email: user.Email}
 }
 
-// readUserToProfile maps a read model to the public profile: the public
-// contract carries only what any client may see.
+// readUserToProfile maps a read model to the public profile, which leaves out the email.
 func readUserToProfile(user query.User) *userpublicv1.Profile {
 	return &userpublicv1.Profile{Id: user.ID, Name: user.Name}
 }
 
-// encodePageToken and decodePageToken keep the cursor opaque to clients.
+// encodePageToken keeps the cursor opaque to clients.
 func encodePageToken(cursor string) string {
 	if cursor == "" {
 		return ""
