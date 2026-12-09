@@ -13,6 +13,10 @@ import (
 	"github.com/samber/oops"
 )
 
+// WelcomeDeliverySchedulerName keys WelcomeDeliveryScheduler's Outbox records;
+// renaming it orphans the records still pending under the old name.
+const WelcomeDeliverySchedulerName = "notification.schedule-welcome-delivery"
+
 // WelcomeDeliveryScheduler is the must-run Event Handler that enqueues each
 // requested notification's delivery task.
 type WelcomeDeliveryScheduler struct {
@@ -23,9 +27,6 @@ type WelcomeDeliveryScheduler struct {
 func NewWelcomeDeliveryScheduler(enqueuer task.Enqueuer) *WelcomeDeliveryScheduler {
 	return &WelcomeDeliveryScheduler{enqueuer: enqueuer}
 }
-
-// Name is the stable name that keys the must-run Event Handler's Outbox records.
-func (*WelcomeDeliveryScheduler) Name() string { return "notification.schedule-welcome-delivery" }
 
 // Handle enqueues the delivery task, treating task.ErrDuplicate as already
 // scheduled.

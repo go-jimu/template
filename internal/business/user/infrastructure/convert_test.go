@@ -11,7 +11,7 @@ import (
 
 func TestUserFromDOMapsPersistedAggregate(t *testing.T) {
 	data := &userDO{
-		ID:       uuid.NewString(),
+		ID:       uuid.Must(uuid.NewV7()).String(),
 		Name:     "Alice",
 		Email:    "alice@example.com",
 		Password: []byte("persisted-hash"),
@@ -34,7 +34,7 @@ func TestUserFromDOMapsPersistedAggregate(t *testing.T) {
 }
 
 func TestConvertCopiesPasswordHash(t *testing.T) {
-	data := &userDO{ID: uuid.NewString(), Name: "Alice", Email: "alice@example.com", Password: []byte("hash"), Version: 1}
+	data := &userDO{ID: uuid.Must(uuid.NewV7()).String(), Name: "Alice", Email: "alice@example.com", Password: []byte("hash"), Version: 1}
 	user, err := userFromDO(data)
 	if err != nil {
 		t.Fatal(err)
@@ -50,14 +50,16 @@ func TestConvertCopiesPasswordHash(t *testing.T) {
 	}
 }
 
-// A stored row that does not restore a valid User never matches domain.ErrInvalidUser.
+// A structurally broken row is errCorruptUser and never matches
+// domain.ErrInvalidUser.
 func TestUserFromDORejectsCorruptRowsAsServerFaults(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		data *userDO
 	}{
-		{"invalid version", &userDO{ID: uuid.NewString(), Name: "Alice", Email: "alice@example.com", Password: []byte("hash"), Version: 0}},
-		{"invalid email", &userDO{ID: uuid.NewString(), Name: "Alice", Email: "not-an-email", Password: []byte("hash"), Version: 1}},
+		{"invalid version", &userDO{ID: uuid.Must(uuid.NewV7()).String(), Name: "Alice", Email: "alice@example.com", Password: []byte("hash"), Version: 0}},
+		{"no id", &userDO{Name: "Alice", Email: "alice@example.com", Password: []byte("hash"), Version: 1}},
+		{"no password hash", &userDO{ID: uuid.Must(uuid.NewV7()).String(), Name: "Alice", Email: "alice@example.com", Version: 1}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := userFromDO(tc.data)
@@ -68,5 +70,18 @@ func TestUserFromDORejectsCorruptRowsAsServerFaults(t *testing.T) {
 				t.Fatalf("userFromDO() error = %v matches %v, the caller's fault", err, domain.ErrInvalidUser)
 			}
 		})
+	}
+}
+
+// A row written under looser rules restores: business invariants are checked
+// when a User is created or changed, not when it is read.
+func TestUserFromDORestoresRowsBeyondCurrentRules(t *testing.T) {
+	data := &userDO{ID: uuid.Must(uuid.NewV7()).String(), Name: "A name longer than today's limit", Email: "legacy-address", Password: []byte("hash"), Version: 1}
+	user, err := userFromDO(data)
+	if err != nil {
+		t.Fatalf("userFromDO() error = %v", err)
+	}
+	if user.Name != data.Name || user.Email != data.Email {
+		t.Fatalf("restored User = %#v", user)
 	}
 }

@@ -21,7 +21,7 @@ var Module = fx.Module(
 	fx.Provide(
 		infrastructure.NewUserRepository,
 		infrastructure.NewUserQueryRepository,
-		infrastructure.NewRegistrationCounter,
+		infrastructure.NewRegistrationCountRepository,
 		eventhandler.NewRegistrationCountHandler,
 		application.NewApplication,
 		query.NewUsers,
@@ -29,7 +29,7 @@ var Module = fx.Module(
 		userconnectrpc.NewProfileHandler,
 	),
 	fx.Invoke(func(relay *outbox.Outbox, counts *eventhandler.RegistrationCountHandler) error {
-		return outbox.Bind(relay, counts.Name(), counts.Handle)
+		return outbox.Bind(relay, eventhandler.RegistrationCountHandlerName, counts.Handle)
 	}),
 	fx.Invoke(publication.Bind),
 	fx.Invoke(func(

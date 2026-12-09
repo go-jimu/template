@@ -36,6 +36,11 @@ type registrationSnapshot struct {
 }
 
 // CreateUser registers a User once per RequestID, returning the registered User to a retry with the same name and email, idempotency.ErrFingerprintMismatch to one with others, and idempotency.ErrInProgress while the first still runs.
+//
+// NewUser runs before the Guard's gate: it reads only its input, and keeping
+// its bcrypt hash outside DoWithin keeps it off the transaction's connection.
+// The cost is that a retry hashes again, and that a retry of a registration
+// made before a rule tightened fails that rule instead of replaying.
 func (a *Application) CreateUser(ctx context.Context, cmd CreateUser) (*User, error) {
 	user, err := domain.NewUser(cmd.Name, cmd.Password, cmd.Email)
 	if err != nil {

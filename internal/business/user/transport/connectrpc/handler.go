@@ -97,7 +97,7 @@ func (h *Handler) List(
 	}
 	after, err := decodePageToken(request.GetPageToken())
 	if err != nil {
-		return nil, invalidArgument(oops.With("field", "page_token").Public("page_token is malformed").Wrap(err))
+		return nil, invalidArgument(err)
 	}
 	result, err := h.users.List(ctx, query.ListUsers{
 		NamePrefix: request.GetNamePrefix(),

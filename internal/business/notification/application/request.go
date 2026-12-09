@@ -22,17 +22,20 @@ type RequestWelcomeNotification struct {
 }
 
 // RequestWelcomeNotification requests one notification per Reference, returning
-// nil for a redelivery and domain.ErrInvalidNotification for invalid data.
+// nil for a redelivery and domain.ErrInvalidNotification for invalid data. It
+// creates the notification after the Inbox's deduplication, so a redelivery
+// is acknowledged even when the recipient rules have tightened since.
 func (a *Application) RequestWelcomeNotification(ctx context.Context, cmd RequestWelcomeNotification) error {
-	notification, err := domain.NewWelcomeNotification(domain.Recipient{
-		Address:     cmd.Recipient.Address,
-		DisplayName: cmd.Recipient.DisplayName,
-	}, cmd.Reference)
-	if err != nil {
-		return err
-	}
 	return a.transactor.Within(ctx, func(ctx context.Context) error {
 		_, err := a.inbox.JoinTx(ctx, welcomeRequestConsumer, cmd.Reference, func(ctx context.Context) error {
+			recipient, err := domain.NewRecipient(cmd.Recipient.Address, cmd.Recipient.DisplayName)
+			if err != nil {
+				return err
+			}
+			notification, err := domain.NewWelcomeNotification(recipient, cmd.Reference)
+			if err != nil {
+				return err
+			}
 			if err := a.repository.Save(ctx, notification); err != nil {
 				return err
 			}

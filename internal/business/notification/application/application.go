@@ -1,9 +1,9 @@
 // Package application implements the Notification use cases, which run in
 // this order:
 //
-//  1. RequestWelcomeNotification saves the notification and its event in one
-//     transaction with the Inbox record of the upstream message, so a
-//     redelivered message changes nothing.
+//  1. RequestWelcomeNotification creates and saves the notification and its
+//     event in one transaction with the Inbox record of the upstream message,
+//     after its deduplication, so a redelivered message changes nothing.
 //  2. The Outbox runs eventhandler.WelcomeDeliveryScheduler, which enqueues
 //     the delivery task.
 //  3. The task calls SendWelcomeNotification, which delivers through
