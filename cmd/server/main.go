@@ -19,6 +19,7 @@ import (
 	"github.com/go-jimu/template/internal/pkg/eventbus"
 	"github.com/go-jimu/template/internal/pkg/idempotency"
 	"github.com/go-jimu/template/internal/pkg/messagebus"
+	"github.com/go-jimu/template/internal/pkg/outbox"
 	"github.com/go-jimu/template/internal/pkg/task"
 	"github.com/samber/oops"
 	"go.uber.org/fx"
@@ -31,6 +32,7 @@ type Option struct {
 	Logger      logging.Options        `json:"logger" toml:"logger" yaml:"logger"`
 	MySQL       database.Option        `json:"mysql" toml:"mysql" yaml:"mysql"`
 	EventBus    eventbus.Config        `json:"eventbus" toml:"eventbus" yaml:"eventbus"`
+	Outbox      outbox.Config          `json:"outbox" toml:"outbox" yaml:"outbox"`
 	Idempotency idempotency.Config     `json:"idempotency" toml:"idempotency" yaml:"idempotency"`
 	Kafka       messagebus.Option      `json:"kafka" toml:"kafka" yaml:"kafka"`
 	Inbox       messagebus.InboxConfig `json:"inbox" toml:"inbox" yaml:"inbox"`
@@ -40,14 +42,19 @@ type Option struct {
 
 const configDirectory = "./configs/server"
 
-// application lists the modules in start order, with pkg.Lifecycle last so
-// every handler is bound before the runtimes start.
+// application lists the shared runtime, each capability, and each bounded
+// context, with pkg.Lifecycle last so every handler is bound before the
+// runtimes start.
 func application(option Option) fx.Option {
 	return fx.Options(
 		fx.Supply(option),
 		fx.Provide(logging.New),
 		fx.WithLogger(fxLogger),
 		pkg.Module,
+		outbox.Module,
+		idempotency.Module,
+		messagebus.Module,
+		task.Module,
 		user.Module,
 		notification.Module,
 		pkg.Lifecycle,

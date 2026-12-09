@@ -1,23 +1,29 @@
-package eventbus
+// Package outbox is the outbox capability: the Outbox on the business
+// database, which records a use case's events for must-run handlers in its
+// transaction, and the Relay that runs them after commit until they succeed.
+// Contexts bind must-run handlers with outbox.Bind of components/event/outbox;
+// eventbus.NewDispatcher makes the Outbox the event.Dispatcher of use cases.
+package outbox
 
 import (
 	"log/slog"
 	"os"
 	"time"
 
-	"github.com/go-jimu/components/event"
 	"github.com/go-jimu/components/event/inmem"
-	"github.com/go-jimu/components/event/outbox"
+	eventoutbox "github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/components/observe"
 	"github.com/go-jimu/components/retry"
 	outboxxorm "github.com/go-jimu/contrib/event/outbox/xorm"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	"github.com/go-jimu/template/internal/pkg"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
+	"go.uber.org/fx"
 )
 
-// OutboxConfig configures the Relay; durations use Go syntax.
-type OutboxConfig struct {
+// Config configures the Relay; durations use Go syntax.
+type Config struct {
 	// Owner names this instance in record leases, at most 191 bytes; empty
 	// means the hostname.
 	Owner        string `json:"owner" toml:"owner" yaml:"owner"`
@@ -38,12 +44,12 @@ type outboxPolicy struct {
 }
 
 // Validate checks the Outbox policy.
-func (c OutboxConfig) Validate() error {
+func (c Config) Validate() error {
 	_, err := c.parse()
 	return err
 }
 
-func (c OutboxConfig) parse() (outboxPolicy, error) {
+func (c Config) parse() (outboxPolicy, error) {
 	var p outboxPolicy
 	for _, d := range []struct {
 		name  string
@@ -61,62 +67,71 @@ func (c OutboxConfig) parse() (outboxPolicy, error) {
 			return p, oops.With("option", "outbox."+d.name).With("value", d.value).Wrap(err)
 		}
 		if parsed <= 0 {
-			return p, oops.Errorf("eventbus outbox.%s must be positive", d.name)
+			return p, oops.Errorf("outbox.%s must be positive", d.name)
 		}
 		*d.into = parsed
 	}
 	if len(c.Owner) > maxOwnerLength {
-		return p, oops.Errorf("eventbus outbox.owner is longer than %d bytes", maxOwnerLength)
+		return p, oops.Errorf("outbox.owner is longer than %d bytes", maxOwnerLength)
 	}
 	if c.Workers < 1 || c.BatchSize < 1 {
-		return p, oops.New("eventbus outbox.workers and outbox.batch-size must be positive")
+		return p, oops.New("outbox.workers and outbox.batch-size must be positive")
 	}
 	if p.maxBackoff < p.minBackoff {
-		return p, oops.New("eventbus outbox.max-backoff cannot be below outbox.min-backoff")
+		return p, oops.New("outbox.max-backoff cannot be below outbox.min-backoff")
 	}
 	return p, nil
 }
 
-// NewOutbox creates the Outbox on the business database, which contexts bind
-// must-run handlers to with outbox.Bind.
+// NewOutbox creates the Outbox on the business database, handing committed events to bestEffort.
 func NewOutbox(
 	config Config,
 	db *jimuxorm.DB,
-	registry *outbox.Registry,
+	registry *eventoutbox.Registry,
 	bestEffort *inmem.Dispatcher,
 	logger *slog.Logger,
 	observer observe.Observer,
-) (*outbox.Outbox, event.Dispatcher, error) {
-	policy, err := config.Outbox.parse()
+) (*eventoutbox.Outbox, error) {
+	policy, err := config.parse()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	store, err := outboxxorm.New(db)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	owner := config.Outbox.Owner
+	owner := config.Owner
 	if owner == "" {
 		owner, _ = os.Hostname()
 	}
-	o, err := outbox.New(store, registry,
-		outbox.WithLogger(logger.With(slog.String("component", "outbox"))),
-		outbox.WithOwner(owner),
-		outbox.WithLease(policy.lease),
-		outbox.WithPollInterval(policy.pollInterval),
-		outbox.WithWorkers(config.Outbox.Workers),
-		outbox.WithBatchSize(config.Outbox.BatchSize),
-		outbox.WithBackoff(retry.Exponential(retry.ExponentialConfig{
+	o, err := eventoutbox.New(store, registry,
+		eventoutbox.WithLogger(logger.With(slog.String("component", "outbox"))),
+		eventoutbox.WithOwner(owner),
+		eventoutbox.WithLease(policy.lease),
+		eventoutbox.WithPollInterval(policy.pollInterval),
+		eventoutbox.WithWorkers(config.Workers),
+		eventoutbox.WithBatchSize(config.BatchSize),
+		eventoutbox.WithBackoff(retry.Exponential(retry.ExponentialConfig{
 			Min: policy.minBackoff,
 			Max: policy.maxBackoff,
 		})),
-		outbox.WithRetention(policy.retention),
-		outbox.WithBestEffort(bestEffort),
-		outbox.WithPropagator(telemetry.ObservePropagator),
-		outbox.WithObserver(observer),
+		eventoutbox.WithRetention(policy.retention),
+		eventoutbox.WithBestEffort(bestEffort),
+		eventoutbox.WithPropagator(telemetry.ObservePropagator),
+		eventoutbox.WithObserver(observer),
 	)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return o, o, nil
+	return o, nil
 }
+
+// Module provides the Outbox and its Registry, and runs the Relay.
+var Module = fx.Module(
+	"internal.outbox",
+	fx.Provide(eventoutbox.NewRegistry),
+	fx.Provide(NewOutbox),
+	pkg.Contribute(func(relay *eventoutbox.Outbox, logger *slog.Logger) pkg.Runtime {
+		return pkg.Background("outbox", pkg.StageRelay, relay, logger)
+	}),
+)

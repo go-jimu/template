@@ -8,7 +8,7 @@
 // through the ctx's logger, and turns a panic into an error; see "Middleware"
 // in package task.
 //
-// pkg.Lifecycle runs the worker through Working; the client closes in its Fx
+// Module runs the worker in pkg.Lifecycle; the client closes in its Fx
 // stop hook afterwards, once the Relay, whose must-run handlers enqueue
 // through it, has shut down.
 package task
@@ -23,6 +23,7 @@ import (
 	"github.com/go-jimu/components/observe"
 	"github.com/go-jimu/components/task"
 	jimuasynq "github.com/go-jimu/contrib/task/asynq"
+	"github.com/go-jimu/template/internal/pkg"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/hibiken/asynq"
 	"github.com/samber/oops"
@@ -141,3 +142,12 @@ type chainingRegistrar struct {
 func (r chainingRegistrar) Register(handler task.Handler) error {
 	return r.worker.Register(task.Chain(handler, r.middleware...))
 }
+
+// Module provides the task client, registrar, and schema registry, and runs the worker.
+var Module = fx.Module(
+	"internal.task",
+	fx.Provide(NewTask),
+	pkg.Contribute(func(working Working) pkg.Runtime {
+		return pkg.Runtime{Name: "task", Stage: pkg.StageConsume, Service: working.Service}
+	}),
+)
