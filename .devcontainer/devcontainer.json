@@ -27,9 +27,6 @@
 		}
 	},
 	
-	// Use 'postCreateCommand' to run commands after the container is created.
-	"postCreateCommand": "make tools",
-
 	// A command to run each time the container is successfully started.
 	"postStartCommand": "go mod download",
 

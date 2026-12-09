@@ -1,7 +1,3 @@
-BUF_VERSION ?= v1.67.0
-PROTOC_GEN_GO_VERSION ?= v1.36.11
-PROTOC_GEN_CONNECT_GO_VERSION ?= v2.0.2
-
 .PHONY: test
 test:
 	go test -race -covermode=atomic -coverprofile=coverage.txt ./...
@@ -17,8 +13,8 @@ vet:
 
 .PHONY: generate
 generate:
-	buf lint
-	buf generate
+	go tool buf lint
+	go tool buf generate
 
 .PHONY: verify
 verify: generate test vet
@@ -34,9 +30,3 @@ client:
 .PHONY: mod-tidy
 mod-tidy:
 	go mod tidy
-
-.PHONY: tools
-tools:
-	go install github.com/bufbuild/buf/cmd/buf@$(BUF_VERSION)
-	go install google.golang.org/protobuf/cmd/protoc-gen-go@$(PROTOC_GEN_GO_VERSION)
-	go install connectrpc.com/connect/v2/cmd/protoc-gen-connect-go@$(PROTOC_GEN_CONNECT_GO_VERSION)
