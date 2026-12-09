@@ -1,7 +1,10 @@
 -- The complete current schema of the MySQL database. Each table names its
 -- owner: the bounded context or internal/pkg capability that alone maps it.
+-- A change edits this file and appends the statements that make it to a
+-- patch in patches/, headed by Intent, Compatibility and Reversal comments;
+-- make integration checks that the patches rebuild this file.
 
--- Owner: eventbus
+-- Owner: outbox
 -- Outbox records, one per transaction and must-run handler. Mirrors
 -- contrib/event/outbox/xorm Store.Schema; change both together.
 CREATE TABLE `outbox_records` (

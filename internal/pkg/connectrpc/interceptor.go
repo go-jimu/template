@@ -19,8 +19,8 @@ var healthProcedurePrefix = "/" + grpchealth.HealthV1ServiceName + "/"
 // Carrier gives every RPC the process logger in its ctx and writes one access
 // log record per RPC, with the span's trace_id and span_id. Its level follows
 // the outcome: success and client-caused failures at Info, transient failures
-// at Warn, server faults and panics at Error; see "Access log levels" in
-// README.md. Health checks pass through unlogged.
+// at Warn, server faults and panics at Error, so Error always means a server
+// fault. Health checks pass through unlogged.
 type Carrier struct {
 	logger *slog.Logger
 }
@@ -30,8 +30,8 @@ func NewCarrier(logger *slog.Logger) *Carrier {
 	return &Carrier{logger: logger}
 }
 
-// Intercept returns the server interceptor, which recovers an RPC Handler panic
-// as CodeInternal.
+// Intercept returns the server interceptor, which recovers a handler panic as
+// CodeInternal.
 func (c *Carrier) Intercept() connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) (err error) {

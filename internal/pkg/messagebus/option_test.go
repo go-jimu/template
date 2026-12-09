@@ -9,8 +9,8 @@ import (
 func TestOptionValidate(t *testing.T) {
 	valid := messagebus.Option{
 		Brokers:         []string{"localhost:9092"},
-		ClientID:        "go-jimu-template",
-		ConsumerGroup:   "go-jimu-template",
+		ClientID:        "template",
+		ConsumerGroup:   "template",
 		Topics:          []string{"user.integration.v1.UserRegisteredV1"},
 		FailurePolicy:   "retry",
 		RetryMaxElapsed: "10m",

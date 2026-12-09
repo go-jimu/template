@@ -97,8 +97,8 @@ type loggingHandler struct {
 
 func (*loggingHandler) Listening() []event.Kind { return []event.Kind{"test.event"} }
 
-// Handle logs through the ctx logger and names the event itself, as the
-// template's handlers do.
+// Handle logs through the ctx logger and names the event itself, as event
+// handlers do.
 func (h *loggingHandler) Handle(ctx context.Context, ev event.Event) {
 	logging.FromContext(ctx).InfoContext(ctx, "handled", slog.String("event_kind", string(ev.Kind())))
 	h.handled <- struct{}{}

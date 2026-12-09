@@ -32,17 +32,17 @@ import (
 )
 
 // defaultServiceName names the service when OTEL_SERVICE_NAME is not set.
-const defaultServiceName = "go-jimu-template"
+const defaultServiceName = "template"
 
 // Propagator is the W3C trace context propagation every adapter uses.
 var Propagator propagation.TextMapPropagator = propagation.TraceContext{}
 
 // ObservePropagator is Propagator for the go-jimu runtimes, which carry a
-// request's trace context to later Event, Message, and Task Handler runs.
+// request's trace context to later handler runs.
 var ObservePropagator observe.Propagator = otelobs.NewPropagator(Propagator)
 
 // NewObserver returns the go-jimu runtimes' observe.Observer, which records one
-// span per Event, Message, or Task Handler run.
+// span per handler run.
 func NewObserver(tracerProvider trace.TracerProvider) observe.Observer {
 	return otelobs.NewTraceObserver(tracerProvider)
 }

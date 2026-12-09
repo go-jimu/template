@@ -1,6 +1,6 @@
 // Package pkg composes the process's shared runtime: Module provides what every
-// service has, each capability package (outbox, idempotency, messagebus, task)
-// provides its own Module, and Lifecycle runs the runtimes they contribute.
+// service has, each capability package under internal/pkg provides its own
+// Module, and Lifecycle runs the runtimes they contribute.
 package pkg
 
 import (

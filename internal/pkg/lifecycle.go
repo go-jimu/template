@@ -68,8 +68,8 @@ type lifecycleIn struct {
 }
 
 // Lifecycle runs every contributed Runtime in one lifecycle.Group that one Fx
-// hook starts and shuts down; list it after every module, so RPC, Event,
-// Message, and Task Handlers are bound before the runtimes start.
+// hook starts and shuts down; list it after every module, so handlers are
+// bound before the runtimes start.
 //
 // Shutdown lets each runtime finish its running work; unfinished records and
 // messages wait for the next instance or redelivery, and only the best-effort
@@ -78,8 +78,9 @@ type lifecycleIn struct {
 //
 // Shared resources, such as the MySQL pool, the Kafka and task clients, and
 // the TracerProvider, stay in their constructors' Fx hooks, which start
-// before the Group and stop after it, within the same fx.StopTimeout; see
-// "Shutdown" in README.md.
+// before the Group and stop after it, within the same fx.StopTimeout. Their
+// timeouts add up, so the deployment's kill grace period exceeds
+// fx.StopTimeout.
 var Lifecycle = fx.Module(
 	"internal.lifecycle",
 	fx.Invoke(func(in lifecycleIn) error {

@@ -2,8 +2,9 @@
 // every registered contract over Connect, gRPC, and gRPC-Web, plus
 // grpc.health.v1.Health.
 //
-// A contract is public or private by its proto package, not by listener; see
-// "Contracts and exposure" in README.md.
+// A contract is public or private by its proto package, not by listener: the
+// gateway in front of the service authenticates external callers and routes
+// only *.public.v* packages in.
 //
 // Health: readiness, the empty service name, is SERVING from Start until
 // Shutdown begins; LivenessService is SERVING while the process runs.
@@ -87,10 +88,10 @@ func (o Option) validateAddress() error {
 	return nil
 }
 
-// Server is what bounded contexts register their RPC Handlers on.
+// Server is what bounded contexts register their handlers on.
 type Server interface {
-	// Registry is the connect.Server that generated code registers RPC
-	// Handlers on; Start mounts only the services registered before it.
+	// Registry is the connect.Server that generated code registers handlers
+	// on; Start mounts only the services registered before it.
 	Registry() *connect.Server
 	// Address returns the bound address after Start, the configured one before.
 	Address() string
@@ -225,7 +226,7 @@ func (s *server) Start(ctx context.Context) error {
 	s.mu.Unlock()
 	go s.serve(listener, exited)
 	s.health.SetStatus("", grpchealth.StatusServing)
-	s.logger.Info("ConnectRPC server started", slog.String("address", listener.Addr().String()))
+	s.logger.InfoContext(ctx, "ConnectRPC server started", slog.String("address", listener.Addr().String()))
 	return nil
 }
 
