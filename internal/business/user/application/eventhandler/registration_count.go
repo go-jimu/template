@@ -13,10 +13,6 @@ import (
 	"github.com/samber/oops"
 )
 
-// RegistrationCountHandlerName keys RegistrationCountHandler's outbox records;
-// renaming it orphans the records still pending under the old name.
-const RegistrationCountHandlerName = "user.count-daily-registrations"
-
 // RegistrationCountRepository writes the daily registrations read model in
 // the caller's transaction.
 type RegistrationCountRepository interface {
@@ -39,6 +35,9 @@ func NewRegistrationCountHandler(
 ) *RegistrationCountHandler {
 	return &RegistrationCountHandler{transactor: transactor, counts: counts}
 }
+
+// Name is the stable name that keys the must-run Event Handler's outbox records.
+func (*RegistrationCountHandler) Name() string { return "user.count-daily-registrations" }
 
 // Handle counts the registration on its UTC day, failing an event without a creation time with outbox.ErrPermanent.
 func (h *RegistrationCountHandler) Handle(ctx context.Context, created domain.UserCreated) error {

@@ -30,7 +30,7 @@ var Module = fx.Module(
 		taskhandler.NewSendWelcomeHandler,
 	),
 	fx.Invoke(func(relay *outbox.Outbox, scheduler *eventhandler.WelcomeDeliveryScheduler) error {
-		return outbox.Bind(relay, eventhandler.WelcomeDeliverySchedulerName, scheduler.Handle)
+		return outbox.Bind(relay, scheduler.Name(), scheduler.Handle)
 	}),
 	fx.Invoke(func(
 		payloads *message.PayloadRegistry,

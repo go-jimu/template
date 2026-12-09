@@ -65,7 +65,7 @@ func TestRegistrationCountHandlerCountsOnTheUTCDay(t *testing.T) {
 	}
 	counter := new(counterSpy)
 	handler := eventhandler.NewRegistrationCountHandler(manager, counter)
-	if err = outbox.Bind(relay, eventhandler.RegistrationCountHandlerName, handler.Handle); err != nil {
+	if err = outbox.Bind(relay, handler.Name(), handler.Handle); err != nil {
 		t.Fatal(err)
 	}
 	go func() { _ = relay.Run(context.Background()) }()

@@ -29,7 +29,7 @@ var Module = fx.Module(
 		userconnectrpc.NewProfileHandler,
 	),
 	fx.Invoke(func(relay *outbox.Outbox, counts *eventhandler.RegistrationCountHandler) error {
-		return outbox.Bind(relay, eventhandler.RegistrationCountHandlerName, counts.Handle)
+		return outbox.Bind(relay, counts.Name(), counts.Handle)
 	}),
 	fx.Invoke(publication.Bind),
 	fx.Invoke(func(

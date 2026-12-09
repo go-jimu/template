@@ -76,7 +76,7 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	}
 	transactor := database.NewTransactor(db)
 	counts := eventhandler.NewRegistrationCountHandler(transactor, NewRegistrationCountRepository(db))
-	if err = outbox.Bind(relay, eventhandler.RegistrationCountHandlerName, counts.Handle); err != nil {
+	if err = outbox.Bind(relay, counts.Name(), counts.Handle); err != nil {
 		t.Fatal(err)
 	}
 	repository := NewUserRepository(db)
@@ -160,7 +160,7 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		}
 
 		var countRecordID string
-		if _, err = engine.SQL("SELECT id FROM outbox_records WHERE handler = ?", eventhandler.RegistrationCountHandlerName).Get(&countRecordID); err != nil {
+		if _, err = engine.SQL("SELECT id FROM outbox_records WHERE handler = ?", counts.Name()).Get(&countRecordID); err != nil {
 			t.Fatal(err)
 		}
 		waitForStatus(t, engine, countRecordID, outbox.StatusDone)
