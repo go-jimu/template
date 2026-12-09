@@ -14,9 +14,9 @@ Requirements: Go 1.26+, MySQL 8+, Kafka, Redis, Make; Docker for `make
 integration`.
 
 ~~~bash
-cat migrations/*.sql | mysql -u root -p jimu   # create the schema
-make server                                   # run from the repository root
-make client                                   # call the example client
+mysql -u root -p jimu < migrations/mysql/schema.sql   # create the schema
+make server                                          # run from the repository root
+make client                                          # call the example client
 ~~~
 
 Kafka needs one topic per published message kind, such as
@@ -28,8 +28,8 @@ Kafka needs one topic per published message kind, such as
 2. Update "Domain model" or "Design decisions" in the same change when
    business meaning or a design choice changes.
 3. Place code by "Conventions" and register it in its context's Fx module.
-4. Done when `make verify` passes, plus `make integration` when SQL, a
-   migration, or a repository changed.
+4. Done when `make verify` passes, plus `make integration` when SQL, the
+   schema, or a repository changed.
 
 ## Scope
 
@@ -66,9 +66,12 @@ rest.
   it. From there it passes up unchanged, also through `Within`, `DoWithin`,
   and `JoinTx`; `fmt.Errorf("%w: %w", ErrPermanent, err)` only classifies
   it. The outermost boundary logs it once.
-- **Code**: a function's doc is one sentence and its body has no comments. A
-  migration opens with Intent, Compatibility, and Reversal; applied
-  migrations are immutable.
+- **Schema**: `migrations/<database>/schema.sql` is the database's complete
+  current schema; each table names its Owner, the context or `internal/pkg`
+  capability that alone maps it. A change edits it and appends the same change
+  under `patches/`, opening with Intent, Compatibility, and Reversal. Patches
+  only grow; naming, grouping, and applying them belong to the release process.
+- **Code**: a function's doc is one sentence and its body has no comments.
 
 ### Logging
 
