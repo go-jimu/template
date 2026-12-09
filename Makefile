@@ -22,9 +22,15 @@ integration:
 vet:
 	go vet -tags integration ./...
 
+# lint checks the service against the go-jimu conventions with the jimu
+# version go.mod pins; go tool jimu explain <rule> explains a finding.
+.PHONY: lint
+lint:
+	go tool jimu lint ./...
+
 # verify is the definition of done for a change.
 .PHONY: verify
-verify: generate test vet
+verify: generate test vet lint
 
 # vulncheck reports known vulnerabilities in the code paths the service
 # reaches; go run keeps govulncheck out of go.mod.

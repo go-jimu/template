@@ -9,7 +9,7 @@
 // Tracing: the pool makes one client span per statement, prepare, transaction
 // begin, commit, and rollback, holding the SQL text with placeholders and never
 // argument values, which carry personal data. A span starts only under a
-// caller span (an RPC, a Message Handler, a Domain Event handler run), so the
+// caller span (an RPC, a Message Handler, an Event Handler run), so the
 // startup ping and the Relay's polling start no one-span traces. DSN leaves
 // interpolateParams off, so a statement with arguments shows as
 // "sql.conn.prepare" then "sql.stmt.query" or "sql.stmt.exec"; turning it on

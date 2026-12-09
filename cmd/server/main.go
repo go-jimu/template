@@ -43,8 +43,8 @@ type Option struct {
 const configDirectory = "./configs/server"
 
 // application lists the shared runtime, each capability, and each bounded
-// context, with pkg.Lifecycle last so every handler is bound before the
-// runtimes start.
+// context, with pkg.Lifecycle last so every RPC, Event, Message, and Task
+// Handler is bound before the runtimes start.
 func application(option Option) fx.Option {
 	return fx.Options(
 		fx.Supply(option),

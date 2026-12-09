@@ -2,12 +2,12 @@ logger:
   level: info
   output: console
 eventbus:
-  # The best-effort handlers.
+  # The best-effort Event Handlers.
   buffer-size: 1024
   workers: 4
   handler-timeout: 10s
-# The Relay of the must-run handlers. A record's handler must finish within
-# lease: its ctx ends there, and the record is retried.
+# The Relay of the must-run Event Handlers. A record's Event Handler must
+# finish within lease: its ctx ends there, and the record is retried.
 outbox:
   # Names this instance in record leases; empty means the hostname, which is
   # the pod name in Kubernetes.
@@ -36,9 +36,9 @@ kafka:
     - ${KAFKA_BROKER:localhost:9092}
   client-id: ${KAFKA_CLIENT_ID:template}
   consumer-group: ${KAFKA_CONSUMER_GROUP:template}
-  # One topic per Integration Message kind a handler binds with message.Bind,
-  # named after the kind. Replace the placeholder with the first kind this
-  # service consumes.
+  # One topic per Integration Message kind a Message Handler binds with
+  # message.Bind, named after the kind. Replace the placeholder with the first
+  # kind this service consumes.
   topics:
     - user.integration.v1.UserRegisteredV1
   # retry handles a failed message again in place, after a backoff, for up to

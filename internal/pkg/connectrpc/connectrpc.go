@@ -88,10 +88,10 @@ func (o Option) validateAddress() error {
 	return nil
 }
 
-// Server is what bounded contexts register their handlers on.
+// Server is what bounded contexts register their RPC Handlers on.
 type Server interface {
-	// Registry is the connect.Server that generated code registers handlers
-	// on; Start mounts only the services registered before it.
+	// Registry is the connect.Server that generated code registers RPC
+	// Handlers on; Start mounts only the services registered before it.
 	Registry() *connect.Server
 	// Address returns the bound address after Start, the configured one before.
 	Address() string

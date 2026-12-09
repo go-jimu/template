@@ -3,13 +3,13 @@
 // task.Registrar and schema registry that bounded contexts bind Task Handlers
 // to with task.Bind, and the worker that runs them.
 //
-// Every enqueued task carries the trace of its Enqueue ctx. Every bound
-// handler continues that trace under a span of its own, logs its outcome
+// Every enqueued task carries the trace of its Enqueue ctx. Every bound Task
+// Handler continues that trace under a span of its own, logs its outcome
 // through the ctx's logger, and turns a panic into an error; see "Middleware"
 // in package task.
 //
 // Module runs the worker in pkg.Lifecycle; the client closes in its Fx
-// stop hook afterwards, once the Relay, whose must-run handlers enqueue
+// stop hook afterwards, once the Relay, whose must-run Event Handlers enqueue
 // through it, has shut down.
 package task
 
@@ -132,7 +132,7 @@ func NewTask(
 	}, nil
 }
 
-// chainingRegistrar registers each handler on the worker wrapped in the
+// chainingRegistrar registers each Task Handler on the worker wrapped in the
 // process's task middleware.
 type chainingRegistrar struct {
 	worker     task.Registrar

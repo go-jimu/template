@@ -1,8 +1,9 @@
 // Package outbox is the outbox capability: the Outbox on the business
-// database, which records a use case's events for must-run handlers in its
-// transaction, and the Relay that runs them after commit until they succeed.
-// Contexts bind must-run handlers with outbox.Bind of components/event/outbox;
-// eventbus.NewDispatcher makes the Outbox the event.Dispatcher of use cases.
+// database, which records a use case's events for must-run Event Handlers in
+// its transaction, and the Relay that runs them after commit until they
+// succeed. Contexts bind must-run Event Handlers with outbox.Bind of
+// components/event/outbox; eventbus.NewDispatcher makes the Outbox the
+// event.Dispatcher of use cases.
 package outbox
 
 import (

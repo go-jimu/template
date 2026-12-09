@@ -28,9 +28,8 @@ Kafka needs one topic per published message kind, such as
 2. Update "Domain model" or "Design decisions" in the same change when
    business meaning or a design choice changes.
 3. Place code by "Conventions" and register it in its context's Fx module.
-4. Done when `make verify` passes and `go tool jimu lint ./...` reports no
-   findings, warnings included, plus `make integration` when SQL, the schema,
-   or a repository changed.
+4. Done when `make verify` passes with no lint warnings either, plus `make
+   integration` when SQL, the schema, or a repository changed.
 
 The infrastructure (`cmd/server/main.go` and `main_test.go`, `internal/pkg`,
 `configs`, `migrations/mysql/schema.sql` up to the first context's table, the
