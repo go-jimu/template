@@ -2,7 +2,7 @@
 
 An executable reference for a small Domain-Driven Design service in Go, built
 on [go-jimu components](https://github.com/go-jimu/components), Uber Fx,
-ConnectRPC, xorm, MySQL, and Kafka.
+ConnectRPC, xorm, MySQL, Kafka, and asynq on Redis.
 
 The code is the reference: each package's doc (`go doc ./...`) states its
 role and contract, and the tests show the behavior. This README holds what
@@ -12,7 +12,7 @@ decisions", surface it to the user.
 
 ## Getting started
 
-Requirements: Go 1.26+, MySQL 8+, Kafka, Make; Docker for `make
+Requirements: Go 1.26+, MySQL 8+, Kafka, Redis, Make; Docker for `make
 integration`.
 
 ~~~bash
@@ -22,7 +22,8 @@ make client                                   # call the example client
 ~~~
 
 Kafka needs one topic per published message, named after its kind, such as
-`user.integration.v1.UserRegisteredV1`.
+`user.integration.v1.UserRegisteredV1`. Tasks queue in Redis's `default`
+queue; asynq tooling, such as `asynq dash`, inspects and reruns them.
 
 ## Making a change
 
@@ -38,13 +39,13 @@ Kafka needs one topic per published message, named after its kind, such as
 
 ## Scope
 
-The stack is ConnectRPC, xorm, Uber Fx, MySQL, Kafka, and the go-jimu
-components; a library serving the same role (Gin, GORM, a second DI container)
+The stack is ConnectRPC, xorm, Uber Fx, MySQL, Kafka, asynq on Redis, and
+the go-jimu components; a library serving the same role (Gin, GORM, a second DI container)
 stays out. The example implements exactly the "Domain model": email
 uniqueness, account activation, a deletion lifecycle (`deleted_at` is
-technical), a Notification Aggregate, a real notification provider, task
-processors, and a dead-letter store arrive when the user asks, each starting
-from an explicit failure-tolerance decision.
+technical), a real notification provider, and a dead-letter store for
+Integration Messages arrive when the user asks, each starting from an explicit
+failure-tolerance decision.
 
 ## Conventions
 
@@ -99,7 +100,7 @@ The accepted business model, and only that.
 | User Registered | The stable fact published to other contexts after a User was created. |
 | Password Changed | The fact that a User replaced their credential, published to other contexts, such as for a security notice. It never carries the credential. |
 | Daily Registrations | The number of Users registered on each UTC day. |
-| Welcome Notification | The Notification context's reaction to a registered User. |
+| Welcome Notification | A welcome owed to a person registered upstream: requested once per registration, pending until delivered, then sent. |
 
 A Registration Request registers at most one User: within the retention, 24
 hours by default, a retry with the same request ID, name, and email returns
@@ -122,8 +123,10 @@ The User context is upstream: it publishes `UserRegisteredV1` and
 `PasswordChangedV1`. Notification is downstream and consumes
 `UserRegisteredV1` as a historical snapshot, translated into its own
 `Recipient` and `Reference`; nothing consumes `PasswordChangedV1` yet.
-Notification owns no lifecycle or invariant, so it has no Aggregate, delivery
-state, or retries, and a real sender deduplicates by `Reference`.
+Notification owns the Welcome Notification: one per registration message,
+however often it is delivered, and sent at most once as far as Notification
+knows. A delivery the provider accepted but Notification failed to record is
+attempted again, so a real provider deduplicates by the notification's ID.
 
 ## Design decisions
 
@@ -163,6 +166,18 @@ A record whose handler fails permanently stops; failed records retry when an
 instance starts, and an operator skips one event with `Store.Skip`, with
 `Store.Counts` reporting each handler's backlog.
 
+### Welcome delivery
+
+A `UserRegisteredV1` message becomes a Welcome Notification in one
+transaction that also records the message in the Inbox (`inbox_records`) and
+the request's event in the Outbox, so a redelivery within `inbox.retention`, 7
+days, changes nothing; set it above the topic's retention. The Outbox's
+must-run handler enqueues the delivery task under the notification's ID, and
+the worker delivers it: a failed delivery retries with backoff up to asynq's
+25 retries, then the task is archived in Redis, where an operator reruns or
+deletes it with asynq tooling. A task that finds the notification sent does
+nothing.
+
 ### Access log levels
 
 A successful RPC logs at Info, above the go-jimu components' Debug, because
@@ -175,8 +190,9 @@ The server keeps serving for `connect.shutdown-delay` after readiness turns
 `NOT_SERVING`, so load balancers stop routing first. The shutdown steps share
 one deadline, `fx.StopTimeout` (30s), and their timeouts add up: the
 orchestrator's kill grace period exceeds it, such as Kubernetes
-`terminationGracePeriodSeconds: 40`, and a longer delay or handler timeout
-raises both.
+`terminationGracePeriodSeconds: 40`, and a longer delay, handler timeout, or
+`task.shutdown-timeout` raises both. A task still running at
+`task.shutdown-timeout` returns to its queue and runs again.
 
 ## License
 

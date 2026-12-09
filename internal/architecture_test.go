@@ -237,11 +237,18 @@ func forbiddenBusinessImport(module, contextName, layer, imported string) string
 		if strings.HasPrefix(imported, module+"/internal/pkg/") {
 			return "Application may not import shared runtime adapters"
 		}
-		if strings.HasPrefix(imported, module+"/gen/") {
+		// The one generated contract Application builds is its own context's
+		// task payload, in application/task.
+		if strings.HasPrefix(imported, module+"/gen/") &&
+			!strings.HasPrefix(imported, module+"/gen/"+contextName+"/task/") {
 			return "Application may not import generated contracts; Transport and Infrastructure translate them"
 		}
+		// The Inbox deduplicates consumed messages inside a use case's own
+		// Within, through JoinTx; it publishes nothing.
 		if imported == "github.com/go-jimu/components/message" ||
-			hasAnyPrefix(imported, "github.com/go-jimu/components/message/", "github.com/go-jimu/components/event/outbox/publish") {
+			(strings.HasPrefix(imported, "github.com/go-jimu/components/message/") &&
+				imported != "github.com/go-jimu/components/message/inbox") ||
+			strings.HasPrefix(imported, "github.com/go-jimu/components/event/outbox/publish") {
 			return "Application may not publish Integration Messages; infrastructure/publication translates and binds them"
 		}
 		if hasAnyPrefix(imported,
@@ -317,6 +324,10 @@ func TestForbiddenBusinessImportRules(t *testing.T) {
 		{"application", module + "/gen/user/public/v1", true},
 		{"infrastructure", module + "/gen/user/public/v1/userpublicv1connect", true},
 		{"transport", module + "/gen/user/public/v1", false},
+		{"application", module + "/gen/user/task/v1", false},
+		{"application", module + "/gen/notification/task/v1", true},
+		{"application", "github.com/go-jimu/components/message/inbox", false},
+		{"application", "github.com/go-jimu/components/message/kafka", true},
 	} {
 		reason := forbiddenBusinessImport(module, "user", test.layer, test.imported)
 		if (reason != "") != test.forbidden {

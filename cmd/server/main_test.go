@@ -65,6 +65,8 @@ func validate(option Option) error {
 		option.EventBus.Validate(),
 		option.Idempotency.Validate(),
 		option.Kafka.Validate(),
+		option.Inbox.Validate(),
+		option.Task.Validate(),
 		option.Connect.Validate(),
 	)
 }

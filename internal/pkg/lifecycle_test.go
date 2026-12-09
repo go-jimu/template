@@ -17,9 +17,14 @@ import (
 	"github.com/go-jimu/components/idempotency"
 	"github.com/go-jimu/components/idempotency/idempotencytest"
 	"github.com/go-jimu/components/lifecycle"
+	"github.com/go-jimu/components/message/inbox"
+	"github.com/go-jimu/components/message/inbox/inboxtest"
+	"github.com/go-jimu/components/transaction"
+	"github.com/go-jimu/components/transaction/transactiontest"
 	"github.com/go-jimu/template/internal/pkg"
 	"github.com/go-jimu/template/internal/pkg/connectrpc"
 	"github.com/go-jimu/template/internal/pkg/messagebus"
+	"github.com/go-jimu/template/internal/pkg/task"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 )
@@ -94,8 +99,8 @@ func (j *journal) snapshot() ([]string, []error) {
 }
 
 // newLifecycle builds pkg.Lifecycle over a real best-effort dispatcher,
-// Outbox, and idempotency Guard, on in-memory stores, and two fake entry
-// points.
+// Outbox, idempotency Guard, and Inbox, on in-memory stores, and three fake
+// entry points.
 func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal) {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -109,8 +114,17 @@ func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal
 	if err != nil {
 		t.Fatal(err)
 	}
+	manager, err := transaction.NewManager(new(transactiontest.Driver))
+	if err != nil {
+		t.Fatal(err)
+	}
+	messages, err := inbox.New(&inboxtest.Store{Manager: manager}, manager, inbox.WithLogger(logger))
+	if err != nil {
+		t.Fatal(err)
+	}
 	record := new(journal)
 	consumer := &entryPoint{name: "consumer", journal: record, bestEffort: bestEffort}
+	worker := &entryPoint{name: "worker", journal: record, bestEffort: bestEffort}
 	server := &entryPoint{name: "server", journal: record, bestEffort: bestEffort}
 	app := fxtest.New(t,
 		fx.Supply(
@@ -118,7 +132,9 @@ func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal
 			bestEffort,
 			relay,
 			guard,
+			messages,
 			messagebus.Consuming{Service: consumer},
+			task.Working{Service: worker},
 			connectrpc.Serving{Service: server},
 		),
 		pkg.Lifecycle,
@@ -137,7 +153,10 @@ func TestLifecycleOrdersTheRuntimes(t *testing.T) {
 	app.RequireStop()
 
 	entries, errs := record.snapshot()
-	want := []string{"start consumer", "start server", "shutdown server", "shutdown consumer"}
+	want := []string{
+		"start consumer", "start worker", "start server",
+		"shutdown server", "shutdown worker", "shutdown consumer",
+	}
 	if !slices.Equal(entries, want) {
 		t.Fatalf("runtime order = %q, want %q", entries, want)
 	}

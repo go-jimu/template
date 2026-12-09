@@ -6,50 +6,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/domain"
-	_ "github.com/go-sql-driver/mysql"
-	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/mysql"
+	"github.com/go-jimu/template/internal/pkg/database/mysqltest"
 	"xorm.io/xorm"
 )
 
-// newMySQLEngine starts MySQL with the repository migrations applied, so the
-// tests run against the schema production uses.
+// newMySQLEngine starts MySQL with the repository migrations applied.
 func newMySQLEngine(t *testing.T) *xorm.Engine {
 	t.Helper()
-	ctx := context.Background()
-	// Every migration, in order: Glob sorts by name, and names start with
-	// their number.
-	migrations, err := filepath.Glob("../../../../migrations/*.sql")
-	if err != nil || len(migrations) == 0 {
-		t.Fatalf("migrations = %v, %v", migrations, err)
-	}
-	container, err := mysql.Run(ctx, "mysql:8.4",
-		mysql.WithDatabase("jimu"),
-		mysql.WithUsername("jimu"),
-		mysql.WithPassword("jimu"),
-		mysql.WithScripts(migrations...),
-	)
-	testcontainers.CleanupContainer(t, container)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dsn, err := container.ConnectionString(ctx, "charset=utf8mb4", "parseTime=true", "loc=UTC")
-	if err != nil {
-		t.Fatal(err)
-	}
-	engine, err := xorm.NewEngine("mysql", dsn)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = engine.Close() })
-	return engine
+	return mysqltest.NewEngine(t)
 }
 
 func TestMySQL(t *testing.T) {

@@ -19,6 +19,7 @@ import (
 	"github.com/go-jimu/template/internal/pkg/eventbus"
 	"github.com/go-jimu/template/internal/pkg/idempotency"
 	"github.com/go-jimu/template/internal/pkg/messagebus"
+	"github.com/go-jimu/template/internal/pkg/task"
 	"github.com/samber/oops"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxevent"
@@ -27,12 +28,14 @@ import (
 // Option aggregates component-owned runtime options for Fx injection.
 type Option struct {
 	fx.Out
-	Logger      logging.Options    `json:"logger" toml:"logger" yaml:"logger"`
-	MySQL       database.Option    `json:"mysql" toml:"mysql" yaml:"mysql"`
-	EventBus    eventbus.Config    `json:"eventbus" toml:"eventbus" yaml:"eventbus"`
-	Idempotency idempotency.Config `json:"idempotency" toml:"idempotency" yaml:"idempotency"`
-	Kafka       messagebus.Option  `json:"kafka" toml:"kafka" yaml:"kafka"`
-	Connect     connectrpc.Option  `json:"connect" toml:"connect" yaml:"connect"`
+	Logger      logging.Options        `json:"logger" toml:"logger" yaml:"logger"`
+	MySQL       database.Option        `json:"mysql" toml:"mysql" yaml:"mysql"`
+	EventBus    eventbus.Config        `json:"eventbus" toml:"eventbus" yaml:"eventbus"`
+	Idempotency idempotency.Config     `json:"idempotency" toml:"idempotency" yaml:"idempotency"`
+	Kafka       messagebus.Option      `json:"kafka" toml:"kafka" yaml:"kafka"`
+	Inbox       messagebus.InboxConfig `json:"inbox" toml:"inbox" yaml:"inbox"`
+	Task        task.Config            `json:"task" toml:"task" yaml:"task"`
+	Connect     connectrpc.Option      `json:"connect" toml:"connect" yaml:"connect"`
 }
 
 // configDirectory is relative to the repository root, where the server runs.
