@@ -9,8 +9,11 @@
 // Tracing: a publish injects the publisher's traceparent into the record
 // headers, and a Message Handler continues the producer's trace. The consumer
 // observes each handled record through the process's observe.Observer: one
-// span over its decoding and Message Handlers, ending with its outcome.
-// message.Logging logs each handled message.
+// span over its decoding and Message Handlers, ending with its outcome, and
+// message.Observing adds one span per Message Handler run inside it.
+// message.Logging logs each handled message. The consumer recovers a
+// panicking Message Handler as jimukafka.ErrHandlerPanic, which the failure
+// policy drops at once, so there is no message.Recover middleware.
 package messagebus
 
 import (
@@ -52,16 +55,16 @@ type Option struct {
 	// HandlerTimeout bounds one handling of one message.
 	HandlerTimeout string `json:"handler-timeout" toml:"handler-timeout" yaml:"handler-timeout"`
 	// MaxPollRecords caps one batch; MaxPollRecords × HandlerTimeout stays
-	// below the 60s rebalance timeout.
+	// below RebalanceTimeout.
 	MaxPollRecords int `json:"max-poll-records" toml:"max-poll-records" yaml:"max-poll-records"`
+	// RebalanceTimeout is how long the consumer holds a rebalance for its
+	// batch to finish before the group moves its partitions.
+	RebalanceTimeout string `json:"rebalance-timeout" toml:"rebalance-timeout" yaml:"rebalance-timeout"`
 }
 
 const (
 	failurePolicyRetry = "retry"
 	failurePolicyDrop  = "drop"
-
-	// rebalanceTimeout is how long the consumer holds a rebalance for its batch.
-	rebalanceTimeout = 60 * time.Second
 )
 
 // Validate checks the option before NewKafka opens the client.
@@ -71,74 +74,81 @@ func (o Option) Validate() error {
 }
 
 type parsedOption struct {
-	handlerTimeout  time.Duration
-	retryMaxElapsed time.Duration
+	handlerTimeout   time.Duration
+	rebalanceTimeout time.Duration
+	retryMaxElapsed  time.Duration
 }
 
 func (o Option) parse() (parsedOption, error) {
-	timeout, err := o.handlerTimeoutOf()
-	if err != nil {
+	if err := o.validateSubscription(); err != nil {
 		return parsedOption{}, err
 	}
-	parsed := parsedOption{handlerTimeout: timeout}
+	var parsed parsedOption
+	var err error
+	if parsed.handlerTimeout, err = positiveDuration("handler-timeout", o.HandlerTimeout); err != nil {
+		return parsedOption{}, err
+	}
+	if parsed.rebalanceTimeout, err = positiveDuration("rebalance-timeout", o.RebalanceTimeout); err != nil {
+		return parsedOption{}, err
+	}
+	if o.MaxPollRecords <= 0 {
+		return parsedOption{}, oops.New("kafka max-poll-records must be positive")
+	}
+	if time.Duration(o.MaxPollRecords)*parsed.handlerTimeout >= parsed.rebalanceTimeout {
+		return parsedOption{}, oops.Errorf("kafka max-poll-records %d × handler-timeout %s must stay below rebalance-timeout %s",
+			o.MaxPollRecords, parsed.handlerTimeout, parsed.rebalanceTimeout)
+	}
 	if o.FailurePolicy == failurePolicyRetry {
-		elapsed, err := time.ParseDuration(o.RetryMaxElapsed)
-		if err != nil {
-			return parsedOption{}, oops.With("option", "retry-max-elapsed").With("value", o.RetryMaxElapsed).Wrap(err)
+		if parsed.retryMaxElapsed, err = positiveDuration("retry-max-elapsed", o.RetryMaxElapsed); err != nil {
+			return parsedOption{}, err
 		}
-		if elapsed <= 0 {
-			return parsedOption{}, oops.Errorf("kafka retry-max-elapsed %q must be positive", o.RetryMaxElapsed)
-		}
-		parsed.retryMaxElapsed = elapsed
 	}
 	return parsed, nil
 }
 
-// handlerTimeoutOf validates every field but RetryMaxElapsed and returns the
-// Message Handler timeout.
-func (o Option) handlerTimeoutOf() (time.Duration, error) {
+// validateSubscription checks the brokers, the consumer group and its topics,
+// and the failure policy.
+func (o Option) validateSubscription() error {
 	if len(o.Brokers) == 0 {
-		return 0, oops.New("kafka brokers are required")
+		return oops.New("kafka brokers are required")
 	}
 	for _, broker := range o.Brokers {
 		if strings.TrimSpace(broker) == "" {
-			return 0, oops.New("kafka broker cannot be empty")
+			return oops.New("kafka broker cannot be empty")
 		}
 	}
 	if strings.TrimSpace(o.ClientID) == "" {
-		return 0, oops.New("kafka client-id is required")
+		return oops.New("kafka client-id is required")
 	}
 	if strings.TrimSpace(o.ConsumerGroup) == "" {
-		return 0, oops.New("kafka consumer-group is required")
+		return oops.New("kafka consumer-group is required")
 	}
 	if len(o.Topics) == 0 {
-		return 0, oops.New("kafka topics are required")
+		return oops.New("kafka topics are required")
 	}
 	for _, topic := range o.Topics {
 		if strings.TrimSpace(topic) == "" {
-			return 0, oops.New("kafka topic cannot be empty")
+			return oops.New("kafka topic cannot be empty")
 		}
 	}
 	switch o.FailurePolicy {
 	case failurePolicyRetry, failurePolicyDrop:
+		return nil
 	default:
-		return 0, oops.Errorf("kafka failure-policy %q must be retry or drop", o.FailurePolicy)
+		return oops.Errorf("kafka failure-policy %q must be retry or drop", o.FailurePolicy)
 	}
-	timeout, err := time.ParseDuration(o.HandlerTimeout)
+}
+
+// positiveDuration parses the kafka option name, which must be positive.
+func positiveDuration(name, value string) (time.Duration, error) {
+	duration, err := time.ParseDuration(value)
 	if err != nil {
-		return 0, oops.With("option", "handler-timeout").With("value", o.HandlerTimeout).Wrap(err)
+		return 0, oops.With("option", name).With("value", value).Wrap(err)
 	}
-	if timeout <= 0 {
-		return 0, oops.Errorf("kafka handler-timeout %q must be positive", o.HandlerTimeout)
+	if duration <= 0 {
+		return 0, oops.Errorf("kafka %s %q must be positive", name, value)
 	}
-	if o.MaxPollRecords <= 0 {
-		return 0, oops.New("kafka max-poll-records must be positive")
-	}
-	if time.Duration(o.MaxPollRecords)*timeout >= rebalanceTimeout {
-		return 0, oops.Errorf("kafka max-poll-records %d × handler-timeout %s must stay below the %s rebalance timeout",
-			o.MaxPollRecords, timeout, rebalanceTimeout)
-	}
-	return timeout, nil
+	return duration, nil
 }
 
 // KafkaOut provides the provider-neutral message ports, the payload registry,
@@ -183,7 +193,7 @@ func NewKafka(
 		kgo.ConsumeTopics(option.Topics...),
 		kgo.DisableAutoCommit(),
 		kgo.BlockRebalanceOnPoll(),
-		kgo.RebalanceTimeout(rebalanceTimeout),
+		kgo.RebalanceTimeout(parsed.rebalanceTimeout),
 		kgo.WithLogger(jimukafka.KgoLogger(kafkaLogger, kgo.LogLevelInfo)),
 		kgo.WithHooks(tracingHooks(tracerProvider, option)...),
 	)
@@ -227,7 +237,7 @@ func NewKafka(
 	)
 	return KafkaOut{
 		Publisher:       jimukafka.NewPublisher(client),
-		Subscriber:      loggingSubscriber{subscriber: consumer, logger: kafkaLogger},
+		Subscriber:      chainingSubscriber{subscriber: consumer, middleware: handlerMiddleware(observer, kafkaLogger)},
 		PayloadRegistry: registry,
 		Consuming:       Consuming{consuming},
 	}, nil
@@ -266,13 +276,19 @@ func retryable(failure jimukafka.Error) bool {
 	return jimukafka.DefaultRetryable(failure) && !errors.Is(failure.Err, jimukafka.ErrHandlerPanic)
 }
 
-// loggingSubscriber wraps every Message Handler in message.Logging, which
-// records each handled message at Debug.
-type loggingSubscriber struct {
-	subscriber message.Subscriber
-	logger     *slog.Logger
+// handlerMiddleware is what wraps every Message Handler: one span and one
+// Debug log per run, the span outermost so it times the log too.
+func handlerMiddleware(observer observe.Observer, logger *slog.Logger) []message.Middleware {
+	return []message.Middleware{message.Observing(observer), message.Logging(logger)}
 }
 
-func (s loggingSubscriber) Subscribe(handler message.Handler) error {
-	return s.subscriber.Subscribe(message.Chain(handler, message.Logging(s.logger)))
+// chainingSubscriber subscribes each Message Handler wrapped in the process's
+// message middleware.
+type chainingSubscriber struct {
+	subscriber message.Subscriber
+	middleware []message.Middleware
+}
+
+func (s chainingSubscriber) Subscribe(handler message.Handler) error {
+	return s.subscriber.Subscribe(message.Chain(handler, s.middleware...))
 }

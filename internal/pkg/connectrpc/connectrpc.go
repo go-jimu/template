@@ -212,7 +212,7 @@ func (s *server) Start(ctx context.Context) error {
 	s.started = true
 	s.mu.Unlock()
 
-	s.mount()
+	s.mount(ctx)
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", s.address)
 	if err != nil {
 		return oops.With("address", s.address).
@@ -296,10 +296,10 @@ func (s *server) Registry() *connect.Server {
 
 // mount routes every registered procedure to the connect.Server; other paths get
 // a 404.
-func (s *server) mount() {
+func (s *server) mount(ctx context.Context) {
 	connecthttp.Mount(s.mux, s.registry)
 	for spec := range s.registry.Specs() {
-		s.logger.Info("ConnectRPC procedure mounted", slog.String("procedure", spec.Procedure))
+		s.logger.InfoContext(ctx, "ConnectRPC procedure mounted", slog.String("procedure", spec.Procedure))
 	}
 }
 

@@ -50,10 +50,10 @@ type Option struct {
 	User         string `json:"user" yaml:"user" toml:"user"`
 	Password     string `json:"password" yaml:"password" toml:"password"`
 	Database     string `json:"database" yaml:"database" toml:"database"`
-	MaxOpenConns int    `json:"max_open_conns" yaml:"max_open_conns" toml:"max_open_conns"`
-	MaxIdleConns int    `json:"max_idle_conns" yaml:"max_idle_conns" toml:"max_idle_conns"`
-	MaxIdleTime  string `json:"max_idle_time" yaml:"max_idle_time" toml:"max_idle_time"`
-	MaxLifetime  string `json:"max_lifetime" yaml:"max_lifetime" toml:"max_lifetime"`
+	MaxOpenConns int    `json:"max-open-conns" yaml:"max-open-conns" toml:"max-open-conns"`
+	MaxIdleConns int    `json:"max-idle-conns" yaml:"max-idle-conns" toml:"max-idle-conns"`
+	MaxIdleTime  string `json:"max-idle-time" yaml:"max-idle-time" toml:"max-idle-time"`
+	MaxLifetime  string `json:"max-lifetime" yaml:"max-lifetime" toml:"max-lifetime"`
 }
 
 // Validate checks the option before NewMySQLDriver opens the engine.
@@ -77,15 +77,15 @@ func (o Option) Validate() error {
 		return oops.New("mysql connection limits cannot be negative")
 	}
 	if o.MaxOpenConns > 0 && o.MaxIdleConns > o.MaxOpenConns {
-		return oops.New("mysql max_idle_conns cannot exceed max_open_conns")
+		return oops.New("mysql max-idle-conns cannot exceed max-open-conns")
 	}
 	if _, err := time.ParseDuration(o.MaxIdleTime); err != nil {
-		return oops.With("option", "max_idle_time").
+		return oops.With("option", "max-idle-time").
 			With("value", o.MaxIdleTime).
 			Wrap(err)
 	}
 	if _, err := time.ParseDuration(o.MaxLifetime); err != nil {
-		return oops.With("option", "max_lifetime").
+		return oops.With("option", "max-lifetime").
 			With("value", o.MaxLifetime).
 			Wrap(err)
 	}
@@ -94,7 +94,7 @@ func (o Option) Validate() error {
 
 // DSN returns the option's go-sql-driver/mysql data source name, formatted by
 // the driver's Config.
-func (o Option) DSN() string {
+func (o Option) DSN() (string, error) {
 	cfg := mysql.NewConfig()
 	cfg.User = o.User
 	cfg.Passwd = o.Password
@@ -103,8 +103,10 @@ func (o Option) DSN() string {
 	cfg.DBName = o.Database
 	cfg.ParseTime = true
 	cfg.Loc = time.UTC
-	_ = cfg.Apply(mysql.Charset("utf8mb4", ""))
-	return cfg.FormatDSN()
+	if err := cfg.Apply(mysql.Charset("utf8mb4", "")); err != nil {
+		return "", oops.With("option", "charset").Wrap(err)
+	}
+	return cfg.FormatDSN(), nil
 }
 
 // NewMySQLDriver creates the shared xorm engine over a pool traced with
@@ -118,13 +120,17 @@ func NewMySQLDriver(
 	if err := option.Validate(); err != nil {
 		return nil, err
 	}
-	pool, err := otelsql.Open("mysql", option.DSN(), tracing(tracerProvider)...)
+	dsn, err := option.DSN()
+	if err != nil {
+		return nil, err
+	}
+	pool, err := otelsql.Open("mysql", dsn, tracing(tracerProvider)...)
 	if err != nil {
 		return nil, oops.With("host", option.Host).
 			With("database", option.Database).
 			Wrap(err)
 	}
-	engine, err := xorm.NewEngineWithDB("mysql", option.DSN(), core.FromDB(pool))
+	engine, err := xorm.NewEngineWithDB("mysql", dsn, core.FromDB(pool))
 	if err != nil {
 		_ = pool.Close()
 		return nil, oops.With("host", option.Host).
@@ -139,14 +145,14 @@ func NewMySQLDriver(
 	maxIdleTime, err := time.ParseDuration(option.MaxIdleTime)
 	if err != nil {
 		_ = engine.Close()
-		return nil, oops.With("option", "max_idle_time").
+		return nil, oops.With("option", "max-idle-time").
 			With("value", option.MaxIdleTime).
 			Wrap(err)
 	}
 	maxLifetime, err := time.ParseDuration(option.MaxLifetime)
 	if err != nil {
 		_ = engine.Close()
-		return nil, oops.With("option", "max_lifetime").
+		return nil, oops.With("option", "max-lifetime").
 			With("value", option.MaxLifetime).
 			Wrap(err)
 	}

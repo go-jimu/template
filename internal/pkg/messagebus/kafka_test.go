@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-jimu/components/message"
+	"github.com/go-jimu/components/observe"
 	jimukafka "github.com/go-jimu/contrib/message/kafka"
 	"google.golang.org/protobuf/types/known/emptypb"
 )
@@ -23,23 +24,31 @@ func (handlerStub) Listening() []message.Kind { return []message.Kind{testKind} 
 
 func (h handlerStub) Handle(context.Context, message.Message) error { return h.err }
 
-// Every subscribed handler logs each handled message once at Debug and returns
-// its failure unchanged.
-func TestLoggingSubscriberWrapsHandlers(t *testing.T) {
+// Every subscribed handler runs in one observed handle operation and logs each
+// handled message once at Debug, returning its failure unchanged.
+func TestChainingSubscriberWrapsHandlers(t *testing.T) {
 	tests := []struct {
 		name    string
 		err     error
 		message string
+		outcome observe.Outcome
 	}{
-		{"handled", nil, "message handled"},
-		{"failed", errors.New("handler failed"), "message handler failed"},
+		{"handled", nil, "message handled", observe.OutcomeSuccess},
+		{"failed", errors.New("handler failed"), "message handler failed", observe.OutcomeError},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			var operations []observe.Operation
+			var results []observe.Result
+			observer := observe.ObserverFunc(func(ctx context.Context, op observe.Operation) (context.Context, func(observe.Result)) {
+				operations = append(operations, op)
+				return ctx, func(result observe.Result) { results = append(results, result) }
+			})
 			router := message.NewRouter()
-			if err := (loggingSubscriber{subscriber: router, logger: logger}).Subscribe(handlerStub{err: test.err}); err != nil {
+			subscriber := chainingSubscriber{subscriber: router, middleware: handlerMiddleware(observer, logger)}
+			if err := subscriber.Subscribe(handlerStub{err: test.err}); err != nil {
 				t.Fatal(err)
 			}
 			integrationMessage, err := message.New(testKind, &emptypb.Empty{})
@@ -49,6 +58,12 @@ func TestLoggingSubscriberWrapsHandlers(t *testing.T) {
 
 			if err = router.Handle(context.Background(), integrationMessage); !errors.Is(err, test.err) {
 				t.Fatalf("Handle() error = %v, want %v", err, test.err)
+			}
+			if len(operations) != 1 || operations[0].Action != observe.ActionHandle || operations[0].ID != integrationMessage.ID() {
+				t.Fatalf("operations = %+v, want one handle of %s", operations, integrationMessage.ID())
+			}
+			if len(results) != 1 || results[0].Outcome != test.outcome {
+				t.Fatalf("results = %+v, want one %s", results, test.outcome)
 			}
 			if strings.Count(logs.String(), "\n") != 1 {
 				t.Fatalf("logs = %q, want one record", logs.String())
