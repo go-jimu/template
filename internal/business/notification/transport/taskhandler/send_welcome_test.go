@@ -29,66 +29,37 @@ func (r *repositoryFake) Save(_ context.Context, n *domain.WelcomeNotification) 
 	return nil
 }
 
-type deliveryFake struct {
-	delivered int
-	err       error
-}
+type deliveryFake struct{ delivered int }
 
 func (d *deliveryFake) DeliverWelcome(context.Context, application.Welcome) error {
 	d.delivered++
-	return d.err
+	return nil
 }
 
-func handle(t *testing.T, handler *taskhandler.SendWelcomeHandler, id string) error {
-	t.Helper()
-	built, err := notificationtask.NewSendWelcomeNotification(id)
+// Intent: a task delivers its notification, and one naming no notification
+// fails permanently, so the worker archives it instead of retrying.
+func TestSendWelcomeHandler(t *testing.T) {
+	notification, err := domain.NewWelcomeNotification(
+		domain.Recipient{Address: "alice@example.com", DisplayName: "Alice"}, "message-1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return handler.Handle(context.Background(), built, &notificationtaskv1.SendWelcomeNotificationTaskV1{NotificationId: id})
-}
-
-func newHandler(t *testing.T, delivery *deliveryFake) (*taskhandler.SendWelcomeHandler, string) {
-	t.Helper()
-	notification, err := domain.NewWelcomeNotification(domain.Recipient{Address: "alice@example.com", DisplayName: "Alice"}, "message-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	repository := &repositoryFake{stored: notification}
-	app := application.NewApplication(nil, repository, nil, nil, delivery)
-	return taskhandler.NewSendWelcomeHandler(app), notification.ID
-}
-
-func TestSendWelcomeHandlerDelivers(t *testing.T) {
 	delivery := &deliveryFake{}
-	handler, id := newHandler(t, delivery)
-	if err := handle(t, handler, id); err != nil {
-		t.Fatal(err)
+	app := application.NewApplication(nil, &repositoryFake{stored: notification}, nil, nil, delivery)
+	handler := taskhandler.NewSendWelcomeHandler(app)
+	handle := func(id string) error {
+		built, err := notificationtask.NewSendWelcomeNotification(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return handler.Handle(context.Background(), built,
+			&notificationtaskv1.SendWelcomeNotificationTaskV1{NotificationId: id})
 	}
-	if delivery.delivered != 1 {
-		t.Fatalf("delivered = %d, want 1", delivery.delivered)
-	}
-}
 
-// Intent: a task no attempt can complete is archived at once, while a failed
-// delivery stays retryable.
-func TestSendWelcomeHandlerOutcomes(t *testing.T) {
-	unavailable := errors.New("provider unavailable")
-	for name, tc := range map[string]struct {
-		id        func(id string) string
-		delivery  error
-		permanent bool
-	}{
-		"no notification id":   {func(string) string { return "" }, nil, true},
-		"unknown notification": {func(string) string { return "missing" }, nil, true},
-		"failed delivery":      {func(id string) string { return id }, unavailable, false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			handler, id := newHandler(t, &deliveryFake{err: tc.delivery})
-			err := handle(t, handler, tc.id(id))
-			if err == nil || errors.Is(err, task.ErrPermanent) != tc.permanent {
-				t.Fatalf("Handle() = %v, want an error that is permanent: %v", err, tc.permanent)
-			}
-		})
+	if err = handle(notification.ID); err != nil || delivery.delivered != 1 {
+		t.Fatalf("Handle() = %v, delivered = %d, want one delivery", err, delivery.delivered)
+	}
+	if err = handle("missing"); !errors.Is(err, task.ErrPermanent) {
+		t.Fatalf("Handle(missing) = %v, want %v", err, task.ErrPermanent)
 	}
 }

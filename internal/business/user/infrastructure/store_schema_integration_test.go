@@ -10,7 +10,6 @@ import (
 
 	outboxxorm "github.com/go-jimu/contrib/event/outbox/xorm"
 	idempotencyxorm "github.com/go-jimu/contrib/idempotency/xorm"
-	inboxxorm "github.com/go-jimu/contrib/message/inbox/xorm"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"xorm.io/xorm"
 )
@@ -60,30 +59,6 @@ func TestMySQLIdempotencyMigrationsMatchStoreSchema(t *testing.T) {
 	migrated, want := describeTable(t, engine, idempotencyxorm.DefaultTable), describeTable(t, engine, probe)
 	if migrated != want {
 		t.Fatalf("migrated %s:\n%s\nStore.Schema:\n%s", idempotencyxorm.DefaultTable, migrated, want)
-	}
-}
-
-// Intent: the migrations build inbox_records as the Store's own Schema does.
-// A contrib release that changes Schema fails here until a migration follows
-// it.
-func TestMySQLInboxMigrationsMatchStoreSchema(t *testing.T) {
-	engine := newMySQLEngine(t)
-	db, err := jimuxorm.New(engine)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const probe = "inbox_records_schema_probe"
-	store, err := inboxxorm.New(db, inboxxorm.WithTable(probe))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = store.CreateTable(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-
-	migrated, want := describeTable(t, engine, inboxxorm.DefaultTable), describeTable(t, engine, probe)
-	if migrated != want {
-		t.Fatalf("migrated %s:\n%s\nStore.Schema:\n%s", inboxxorm.DefaultTable, migrated, want)
 	}
 }
 

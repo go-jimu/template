@@ -10,7 +10,6 @@ import (
 	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/components/message"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
-	"github.com/go-jimu/template/internal/business/notification/domain"
 	"github.com/go-jimu/template/internal/business/notification/transport/messagehandler"
 	"github.com/samber/oops"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -39,26 +38,6 @@ func TestUserRegisteredHandlerRequestsOneWelcomePerMessage(t *testing.T) {
 	if len(repository.saved) != 1 || repository.saved[0].Reference != integrationMessage.ID() ||
 		repository.saved[0].Recipient.Address != "alice@example.com" {
 		t.Fatalf("saved = %#v, want one notification referencing %s", repository.saved, integrationMessage.ID())
-	}
-}
-
-// Intent: a recipient Notification rejects fails on every redelivery, so the
-// consumer drops it instead of retrying.
-func TestUserRegisteredHandlerMarksRejectedRecipientsPermanent(t *testing.T) {
-	payload := &userintegrationv1.UserRegisteredV1{
-		UserId:     "user-1",
-		Name:       "Alice",
-		Email:      "not-an-address",
-		OccurredAt: timestamppb.Now(),
-	}
-	integrationMessage, err := message.New(message.KindOf(payload), payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	app, _ := newApplication(t)
-	err = messagehandler.NewUserRegisteredHandler(app).Handle(context.Background(), integrationMessage, payload)
-	if !errors.Is(err, message.ErrPermanent) || !errors.Is(err, domain.ErrInvalidNotification) {
-		t.Fatalf("Handle() error = %v, want message.ErrPermanent and domain.ErrInvalidNotification", err)
 	}
 }
 

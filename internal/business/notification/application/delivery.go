@@ -2,9 +2,6 @@ package application
 
 import (
 	"context"
-	"errors"
-
-	"github.com/go-jimu/template/internal/business/notification/domain"
 )
 
 // WelcomeDeliveryPort hands a Welcome Notification to whatever reaches its
@@ -51,8 +48,8 @@ func (a *Application) SendWelcomeNotification(ctx context.Context, cmd SendWelco
 	}); err != nil {
 		return err
 	}
-	if err = notification.MarkSent(); errors.Is(err, domain.ErrAlreadySent) {
-		return nil
+	if err = notification.MarkSent(); err != nil {
+		return err
 	}
 	return a.repository.Save(ctx, notification)
 }

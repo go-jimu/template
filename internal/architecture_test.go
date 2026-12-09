@@ -70,13 +70,16 @@ func TestBusinessPackagesRespectDependencyDirection(t *testing.T) {
 			return nil
 		}
 		contextName := parts[0]
-		layer := ""
+		layer, subpackage := "", ""
 		if len(parts) > 2 {
 			layer = parts[1]
 		}
+		if len(parts) > 3 {
+			subpackage = parts[2]
+		}
 
 		for _, imported := range importsOf(t, path) {
-			if reason := forbiddenBusinessImport(module, contextName, layer, imported); reason != "" {
+			if reason := forbiddenBusinessImport(module, contextName, layer, subpackage, imported); reason != "" {
 				t.Errorf("%s imports %q: %s", path, imported, reason)
 			}
 		}
@@ -175,7 +178,7 @@ func importsOf(t *testing.T, path string) []string {
 	return imports
 }
 
-func forbiddenBusinessImport(module, contextName, layer, imported string) string {
+func forbiddenBusinessImport(module, contextName, layer, subpackage, imported string) string {
 	businessPrefix := module + "/internal/business/"
 	if strings.HasPrefix(imported, businessPrefix) {
 		relativeImport := strings.TrimPrefix(imported, businessPrefix)
@@ -210,6 +213,9 @@ func forbiddenBusinessImport(module, contextName, layer, imported string) string
 	}
 
 	localPrefix := module + "/"
+	if taskContext, ok := taskContractContext(module, imported); ok && taskContext != contextName {
+		return "a task contract is internal to its context; collaborate through published contracts"
+	}
 	if layer == "application" || layer == "infrastructure" {
 		if isRPCContract(module, imported) {
 			return "only Transport may import a private or public RPC contract"
@@ -225,6 +231,8 @@ func forbiddenBusinessImport(module, contextName, layer, imported string) string
 			"connectrpc.com/",
 			"github.com/go-jimu/contrib/",
 			"github.com/go-sql-driver/",
+			"github.com/hibiken/",
+			"github.com/redis/",
 			"github.com/twmb/franz-go/",
 			"go.uber.org/fx",
 			"google.golang.org/grpc",
@@ -239,6 +247,9 @@ func forbiddenBusinessImport(module, contextName, layer, imported string) string
 		}
 		// The one generated contract Application builds is its own context's
 		// task payload, in application/task.
+		if taskContext, ok := taskContractContext(module, imported); ok && taskContext == contextName && subpackage != "task" {
+			return "only application/task builds the context's task payloads"
+		}
 		if strings.HasPrefix(imported, module+"/gen/") &&
 			!strings.HasPrefix(imported, module+"/gen/"+contextName+"/task/") {
 			return "Application may not import generated contracts; Transport and Infrastructure translate them"
@@ -255,6 +266,8 @@ func forbiddenBusinessImport(module, contextName, layer, imported string) string
 			"connectrpc.com/",
 			"github.com/go-jimu/contrib/",
 			"github.com/go-sql-driver/",
+			"github.com/hibiken/",
+			"github.com/redis/",
 			"github.com/twmb/franz-go/",
 			"go.uber.org/fx",
 			"xorm.io/",
@@ -272,6 +285,8 @@ func forbiddenBusinessImport(module, contextName, layer, imported string) string
 		if hasAnyPrefix(imported,
 			"github.com/go-jimu/contrib/",
 			"github.com/go-sql-driver/",
+			"github.com/hibiken/",
+			"github.com/redis/",
 			"github.com/twmb/franz-go/",
 			"go.uber.org/fx",
 			"xorm.io/",
@@ -280,6 +295,20 @@ func forbiddenBusinessImport(module, contextName, layer, imported string) string
 		}
 	}
 	return ""
+}
+
+// taskContractContext returns the context of a generated gen/<context>/task
+// package, a context's internal task payloads.
+func taskContractContext(module, imported string) (string, bool) {
+	relativeImport, ok := strings.CutPrefix(imported, module+"/gen/")
+	if !ok {
+		return "", false
+	}
+	parts := strings.Split(relativeImport, "/")
+	if len(parts) < 2 || parts[1] != "task" {
+		return "", false
+	}
+	return parts[0], true
 }
 
 // isRPCContract reports imports of generated gen/<context>/private or
@@ -305,31 +334,38 @@ func hasAnyPrefix(value string, prefixes ...string) bool {
 func TestForbiddenBusinessImportRules(t *testing.T) {
 	const module = "example.com/app"
 	for _, test := range []struct {
-		layer, imported string
-		forbidden       bool
+		layer, subpackage, imported string
+		forbidden                   bool
 	}{
-		{"application", module + "/gen/user/private/v1", true},
-		{"application", module + "/gen/user/integration/v1", true},
-		{"infrastructure", module + "/gen/user/integration/v1", false},
-		{"application", "github.com/go-jimu/components/message", true},
-		{"application", "github.com/go-jimu/components/event/outbox", false},
-		{"application", "github.com/go-jimu/components/event/outbox/publish", true},
-		{"application", "github.com/go-jimu/components/event", false},
-		{"application", "github.com/go-jimu/components/messaging", false},
-		{"infrastructure", module + "/gen/user/private/v1/userv1connect", true},
-		{"infrastructure", module + "/internal/business/user/transport/connectrpc", true},
-		{"infrastructure", module + "/internal/business/user/application/query", false},
-		{"infrastructure", "connectrpc.com/connect/v2", true},
-		{"transport", module + "/gen/user/private/v1", false},
-		{"application", module + "/gen/user/public/v1", true},
-		{"infrastructure", module + "/gen/user/public/v1/userpublicv1connect", true},
-		{"transport", module + "/gen/user/public/v1", false},
-		{"application", module + "/gen/user/task/v1", false},
-		{"application", module + "/gen/notification/task/v1", true},
-		{"application", "github.com/go-jimu/components/message/inbox", false},
-		{"application", "github.com/go-jimu/components/message/kafka", true},
+		{"application", "", module + "/gen/user/private/v1", true},
+		{"application", "", module + "/gen/user/integration/v1", true},
+		{"infrastructure", "", module + "/gen/user/integration/v1", false},
+		{"application", "", "github.com/go-jimu/components/message", true},
+		{"application", "", "github.com/go-jimu/components/event/outbox", false},
+		{"application", "", "github.com/go-jimu/components/event/outbox/publish", true},
+		{"application", "", "github.com/go-jimu/components/event", false},
+		{"application", "", "github.com/go-jimu/components/messaging", false},
+		{"infrastructure", "", module + "/gen/user/private/v1/userv1connect", true},
+		{"infrastructure", "", module + "/internal/business/user/transport/connectrpc", true},
+		{"infrastructure", "", module + "/internal/business/user/application/query", false},
+		{"infrastructure", "", "connectrpc.com/connect/v2", true},
+		{"transport", "", module + "/gen/user/private/v1", false},
+		{"application", "", module + "/gen/user/public/v1", true},
+		{"infrastructure", "", module + "/gen/user/public/v1/userpublicv1connect", true},
+		{"transport", "", module + "/gen/user/public/v1", false},
+		{"application", "task", module + "/gen/user/task/v1", false},
+		{"application", "eventhandler", module + "/gen/user/task/v1", true},
+		{"application", "task", module + "/gen/notification/task/v1", true},
+		{"transport", "taskhandler", module + "/gen/user/task/v1", false},
+		{"transport", "taskhandler", module + "/gen/notification/task/v1", true},
+		{"infrastructure", "", module + "/gen/notification/task/v1", true},
+		{"application", "", "github.com/go-jimu/components/message/inbox", false},
+		{"application", "", "github.com/go-jimu/components/message/kafka", true},
+		{"application", "eventhandler", "github.com/hibiken/asynq", true},
+		{"transport", "taskhandler", "github.com/redis/go-redis/v9", true},
+		{"domain", "", "github.com/hibiken/asynq", true},
 	} {
-		reason := forbiddenBusinessImport(module, "user", test.layer, test.imported)
+		reason := forbiddenBusinessImport(module, "user", test.layer, test.subpackage, test.imported)
 		if (reason != "") != test.forbidden {
 			t.Errorf("%s importing %s: reason %q, forbidden want %v", test.layer, test.imported, reason, test.forbidden)
 		}
