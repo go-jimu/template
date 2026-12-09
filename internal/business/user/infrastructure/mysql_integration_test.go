@@ -88,6 +88,13 @@ func TestMySQL(t *testing.T) {
 		if err = repository.Save(ctx, loaded); err != nil {
 			t.Fatal(err)
 		}
+		updated, err := repository.Get(ctx, user.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if updated.Version != 2 {
+			t.Fatalf("Version after one update = %d, want 2", updated.Version)
+		}
 		if err = stale.ChangePassword("current-pass", "next-pass-2"); err != nil {
 			t.Fatal(err)
 		}
