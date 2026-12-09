@@ -1,6 +1,6 @@
 // Package pkg composes the process's shared runtime: Module provides what every
-// service has, each capability package (outbox, idempotency, messagebus, task)
-// provides its own Module, and Lifecycle runs the runtimes they contribute.
+// service has, each capability package under internal/pkg provides its own
+// Module, and Lifecycle runs the runtimes they contribute.
 package pkg
 
 import (
@@ -12,18 +12,15 @@ import (
 	"go.uber.org/fx"
 )
 
-// Module provides telemetry, the ConnectRPC server, MySQL with its Transactor,
-// and the Domain Event dispatchers.
+// Module composes the runtime modules every service has (telemetry, the
+// ConnectRPC server, MySQL with its Transactor, and the Domain Event
+// dispatchers) and runs the event bus and the server in Lifecycle.
 var Module = fx.Module(
 	"internal.pkg",
-	fx.Provide(telemetry.NewTracerProvider),
-	fx.Provide(telemetry.NewObserver),
-	fx.Provide(connectrpc.NewServer),
-	fx.Provide(database.NewMySQLDriver),
-	fx.Provide(database.NewDB),
-	fx.Provide(database.NewTransactor),
-	fx.Provide(eventbus.NewBestEffort),
-	fx.Provide(eventbus.NewDispatcher),
+	telemetry.Module,
+	connectrpc.Module,
+	database.Module,
+	eventbus.Module,
 	Contribute(func(bestEffort *inmem.Dispatcher) Runtime {
 		return Runtime{Name: "eventbus", Stage: StageDispatch, Service: bestEffort}
 	}),

@@ -4,28 +4,32 @@ import (
 	"context"
 	"strings"
 
+	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/domain"
 	"github.com/samber/oops"
-	"xorm.io/xorm"
 )
 
 type userQueryRepository struct {
-	engine *xorm.Engine
+	db *jimuxorm.DB
 }
 
 var _ query.Repository = (*userQueryRepository)(nil)
 
-// NewUserQueryRepository creates the MySQL query.Repository.
-func NewUserQueryRepository(engine *xorm.Engine) query.Repository {
-	return &userQueryRepository{engine: engine}
+// NewUserQueryRepository creates the MySQL query.Repository, whose reads join the caller's transaction when there is one.
+func NewUserQueryRepository(db *jimuxorm.DB) query.Repository {
+	return &userQueryRepository{db: db}
 }
 
 // Get returns one non-deleted User read model.
 func (r *userQueryRepository) Get(ctx context.Context, userID string) (query.User, error) {
 	errs := oops.With("user_id", userID)
+	session, err := r.db.Session(ctx)
+	if err != nil {
+		return query.User{}, errs.Wrap(err)
+	}
 	data := new(userDO)
-	found, err := r.engine.Context(ctx).
+	found, err := session.
 		Cols("id", "name", "email").
 		Where("id = ? AND deleted_at = 0", userID).
 		Get(data)
@@ -40,7 +44,12 @@ func (r *userQueryRepository) Get(ctx context.Context, userID string) (query.Use
 
 // List returns one keyset page of non-deleted User read models, newest first.
 func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter) (query.UserPage, error) {
-	session := r.engine.Context(ctx).
+	errs := oops.With("after", filter.After, "limit", filter.Limit)
+	session, err := r.db.Session(ctx)
+	if err != nil {
+		return query.UserPage{}, errs.Wrap(err)
+	}
+	session = session.
 		Cols("id", "name", "email").
 		Where("deleted_at = 0")
 	if filter.NamePrefix != "" {
@@ -50,8 +59,8 @@ func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter)
 		session = session.Where("id < ?", filter.After)
 	}
 	rows := make([]userDO, 0, filter.Limit+1)
-	if err := session.Desc("id").Limit(filter.Limit + 1).Find(&rows); err != nil {
-		return query.UserPage{}, oops.With("after", filter.After, "limit", filter.Limit).Wrap(err)
+	if err = session.Desc("id").Limit(filter.Limit + 1).Find(&rows); err != nil {
+		return query.UserPage{}, errs.Wrap(err)
 	}
 
 	page := query.UserPage{}

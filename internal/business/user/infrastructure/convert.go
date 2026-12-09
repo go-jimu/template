@@ -10,8 +10,8 @@ import (
 	"github.com/go-jimu/template/internal/business/user/domain"
 )
 
-// errCorruptUser means a stored row does not restore a valid User: a server
-// fault that reaches the client as an internal error.
+// errCorruptUser means a stored row is structurally broken: a server fault
+// that reaches the client as an internal error.
 var errCorruptUser = errors.New("stored user is invalid")
 
 func userToDO(user *domain.User) *userDO {
@@ -24,24 +24,22 @@ func userToDO(user *domain.User) *userDO {
 	}
 }
 
-// userFromDO restores a User, reporting an invalid row as errCorruptUser rather than domain.ErrInvalidUser.
+// userFromDO restores a User, checking only the row's structure (an ID, a
+// password hash, version >= 1) and reporting a broken row as errCorruptUser:
+// business invariants held when the row was written, and tightening one for
+// stored rows is a data migration.
 func userFromDO(data *userDO) (*domain.User, error) {
-	errs := oops.With("user_id", data.ID, "version", data.Version)
-	if data.Version < 1 {
-		return nil, errs.Wrap(errCorruptUser)
+	if data.ID == "" || len(data.Password) == 0 || data.Version < 1 {
+		return nil, oops.With("user_id", data.ID, "version", data.Version).Wrap(errCorruptUser)
 	}
-	user := &domain.User{
+	return &domain.User{
 		ID:             data.ID,
 		Name:           data.Name,
 		Email:          data.Email,
 		HashedPassword: append([]byte(nil), data.Password...),
 		Version:        data.Version,
 		Events:         event.NewCollection(),
-	}
-	if err := user.Validate(); err != nil {
-		return nil, errs.With("validation_error", err.Error()).Wrap(errCorruptUser)
-	}
-	return user, nil
+	}, nil
 }
 
 func userReadModelFromDO(data *userDO) query.User {

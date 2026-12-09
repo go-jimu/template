@@ -8,7 +8,6 @@ package outbox
 
 import (
 	"log/slog"
-	"os"
 	"time"
 
 	"github.com/go-jimu/components/event/inmem"
@@ -26,7 +25,7 @@ import (
 // Config configures the Relay; durations use Go syntax.
 type Config struct {
 	// Owner names this instance in record leases, at most 191 bytes; empty
-	// means the hostname.
+	// means the hostname, or a random name without one.
 	Owner        string `json:"owner" toml:"owner" yaml:"owner"`
 	Lease        string `json:"lease" toml:"lease" yaml:"lease"`
 	PollInterval string `json:"poll-interval" toml:"poll-interval" yaml:"poll-interval"`
@@ -103,7 +102,7 @@ func NewOutbox(
 	}
 	owner := config.Owner
 	if owner == "" {
-		owner, _ = os.Hostname()
+		owner = pkg.Hostname(logger)
 	}
 	o, err := eventoutbox.New(store, registry,
 		eventoutbox.WithLogger(logger.With(slog.String("component", "outbox"))),

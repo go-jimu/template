@@ -21,7 +21,7 @@ var Module = fx.Module(
 	fx.Provide(
 		infrastructure.NewUserRepository,
 		infrastructure.NewUserQueryRepository,
-		infrastructure.NewRegistrationCounter,
+		infrastructure.NewRegistrationCountRepository,
 		eventhandler.NewRegistrationCountHandler,
 		application.NewApplication,
 		query.NewUsers,

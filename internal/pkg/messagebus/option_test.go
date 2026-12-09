@@ -8,14 +8,15 @@ import (
 
 func TestOptionValidate(t *testing.T) {
 	valid := messagebus.Option{
-		Brokers:         []string{"localhost:9092"},
-		ClientID:        "go-jimu-template",
-		ConsumerGroup:   "go-jimu-template",
-		Topics:          []string{"user.integration.v1.UserRegisteredV1"},
-		FailurePolicy:   "retry",
-		RetryMaxElapsed: "10m",
-		HandlerTimeout:  "5s",
-		MaxPollRecords:  10,
+		Brokers:          []string{"localhost:9092"},
+		ClientID:         "template",
+		ConsumerGroup:    "template",
+		Topics:           []string{"user.integration.v1.UserRegisteredV1"},
+		FailurePolicy:    "retry",
+		RetryMaxElapsed:  "10m",
+		HandlerTimeout:   "5s",
+		MaxPollRecords:   10,
+		RebalanceTimeout: "60s",
 	}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("Validate() error = %v", err)
@@ -42,9 +43,14 @@ func TestOptionValidate(t *testing.T) {
 		{name: "handler timeout invalid", mutate: func(option *messagebus.Option) { option.HandlerTimeout = "soon" }},
 		{name: "handler timeout zero", mutate: func(option *messagebus.Option) { option.HandlerTimeout = "0s" }},
 		{name: "max poll records zero", mutate: func(option *messagebus.Option) { option.MaxPollRecords = 0 }},
+		{name: "rebalance timeout missing", mutate: func(option *messagebus.Option) { option.RebalanceTimeout = "" }},
+		{name: "rebalance timeout zero", mutate: func(option *messagebus.Option) { option.RebalanceTimeout = "0s" }},
 		{name: "batch exceeds rebalance timeout", mutate: func(option *messagebus.Option) {
 			option.HandlerTimeout = "6s"
 			option.MaxPollRecords = 10
+		}},
+		{name: "batch exceeds lowered rebalance timeout", mutate: func(option *messagebus.Option) {
+			option.RebalanceTimeout = "50s"
 		}},
 	}
 	for _, test := range tests {

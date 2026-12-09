@@ -9,8 +9,11 @@ import (
 
 // A new notification is pending with one event, and it can be sent only once.
 func TestWelcomeNotificationLifecycle(t *testing.T) {
-	notification, err := domain.NewWelcomeNotification(
-		domain.Recipient{Address: "alice@example.com", DisplayName: "Alice"}, "message-1")
+	recipient, err := domain.NewRecipient("alice@example.com", "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notification, err := domain.NewWelcomeNotification(recipient, "message-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,5 +26,27 @@ func TestWelcomeNotificationLifecycle(t *testing.T) {
 	}
 	if err = notification.MarkSent(); !errors.Is(err, domain.ErrAlreadySent) {
 		t.Fatalf("second MarkSent() = %v, want %v", err, domain.ErrAlreadySent)
+	}
+}
+
+// A Recipient is trimmed, and one without a valid address or a name is
+// ErrInvalidNotification.
+func TestNewRecipient(t *testing.T) {
+	recipient, err := domain.NewRecipient("  alice@example.com ", " Alice ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recipient.Address != "alice@example.com" || recipient.DisplayName != "Alice" {
+		t.Fatalf("NewRecipient() = %+v, want trimmed fields", recipient)
+	}
+	for _, tc := range []struct{ name, address, displayName string }{
+		{"invalid address", "not-an-email", "Alice"},
+		{"blank name", "alice@example.com", "  "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := domain.NewRecipient(tc.address, tc.displayName); !errors.Is(err, domain.ErrInvalidNotification) {
+				t.Fatalf("NewRecipient() error = %v, want %v", err, domain.ErrInvalidNotification)
+			}
+		})
 	}
 }

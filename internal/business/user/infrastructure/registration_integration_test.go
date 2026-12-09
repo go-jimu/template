@@ -75,7 +75,7 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	transactor := database.NewTransactor(db)
-	counts := eventhandler.NewRegistrationCountHandler(transactor, NewRegistrationCounter(db))
+	counts := eventhandler.NewRegistrationCountHandler(transactor, NewRegistrationCountRepository(db))
 	if err = outbox.Bind(relay, counts.Name(), counts.Handle); err != nil {
 		t.Fatal(err)
 	}

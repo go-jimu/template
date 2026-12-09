@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/go-jimu/components/event"
@@ -102,6 +103,32 @@ func TestRequestWelcomeNotificationOncePerMessage(t *testing.T) {
 		if tx.State() != transactiontest.Committed {
 			t.Fatalf("transaction %s, want committed", tx.State())
 		}
+	}
+}
+
+// The Inbox deduplicates before the notification is created: a redelivery
+// passes even when its recipient no longer validates, and an invalid first
+// delivery rolls back without being recorded.
+func TestRequestWelcomeNotificationDeduplicatesBeforeCreating(t *testing.T) {
+	h := newHarness(t)
+	if err := h.app.RequestWelcomeNotification(context.Background(), welcomeAlice); err != nil {
+		t.Fatal(err)
+	}
+	redelivery := welcomeAlice
+	redelivery.Recipient.Address = "not-an-email"
+	if err := h.app.RequestWelcomeNotification(context.Background(), redelivery); err != nil {
+		t.Fatalf("redelivery error = %v, want nil", err)
+	}
+
+	invalid := redelivery
+	invalid.Reference = "message-2"
+	for range 2 {
+		if err := h.app.RequestWelcomeNotification(context.Background(), invalid); !errors.Is(err, domain.ErrInvalidNotification) {
+			t.Fatalf("invalid request error = %v, want %v", err, domain.ErrInvalidNotification)
+		}
+	}
+	if h.repository.saves != 1 {
+		t.Fatalf("saves = %d, want only the valid request", h.repository.saves)
 	}
 }
 

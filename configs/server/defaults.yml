@@ -34,8 +34,11 @@ idempotency:
 kafka:
   brokers:
     - ${KAFKA_BROKER:localhost:9092}
-  client-id: ${KAFKA_CLIENT_ID:go-jimu-template}
-  consumer-group: ${KAFKA_CONSUMER_GROUP:go-jimu-template}
+  client-id: ${KAFKA_CLIENT_ID:template}
+  consumer-group: ${KAFKA_CONSUMER_GROUP:template}
+  # One topic per Integration Message kind a Message Handler binds with
+  # message.Bind, named after the kind. Replace the placeholder with the first
+  # kind this service consumes.
   topics:
     - user.integration.v1.UserRegisteredV1
   # retry handles a failed message again in place, after a backoff, for up to
@@ -44,10 +47,11 @@ kafka:
   # How long retry holds a failing message, and its partition, for a
   # dependency to recover.
   retry-max-elapsed: ${KAFKA_RETRY_MAX_ELAPSED:10m}
-  # A batch must end within the 60s rebalance timeout:
+  # A batch must end within the rebalance timeout:
   # max-poll-records × handler-timeout stays below it.
   handler-timeout: ${KAFKA_HANDLER_TIMEOUT:5s}
   max-poll-records: 10
+  rebalance-timeout: ${KAFKA_REBALANCE_TIMEOUT:60s}
 inbox:
   # How long a consumed message is remembered; a redelivery after it is
   # applied again, so it exceeds the topics' retention.
@@ -69,10 +73,10 @@ mysql:
   user: ${MYSQL_USER:root}
   password: ${MYSQL_PASSWORD:jimu}
   database: ${MYSQL_DATABASE:jimu}
-  max_open_conns: 12
-  max_idle_conns: 12
-  max_idle_time: ${MYSQL_MAX_IDLE_TIME:5m}
-  max_lifetime: ${MYSQL_MAX_LIFETIME:30m}
+  max-open-conns: 12
+  max-idle-conns: 12
+  max-idle-time: ${MYSQL_MAX_IDLE_TIME:5m}
+  max-lifetime: ${MYSQL_MAX_LIFETIME:30m}
 connect:
   # Serves every contract; the gateway's routes decide which leave the
   # deployment.

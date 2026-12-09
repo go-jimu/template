@@ -1,0 +1,51 @@
+name: CI
+on:
+  push:
+    branches:
+    - main
+    - master
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      # jimu lint compares the change with the merge-base (contract/breaking,
+      # expired exemptions, go.mod retractions), so it needs the history.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.x
+      # buf is needed once the service has local contracts.
+      - name: Install buf
+        if: ${{ hashFiles('buf.yaml') != '' }}
+        run: make tools
+      - name: Verify
+        run: make verify
+      # govulncheck runs through go run, so it stays out of go.mod.
+      - name: Vulnerabilities
+        run: make vulncheck
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      # The schema check replays the patches added since the merge-base with
+      # SCHEMA_BASE, so it needs the history.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.x
+      - name: Integration
+        env:
+          SCHEMA_BASE: origin/${{ github.base_ref || github.event.repository.default_branch }}
+        run: make integration

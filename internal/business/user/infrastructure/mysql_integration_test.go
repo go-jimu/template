@@ -29,7 +29,7 @@ func TestMySQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	repository := NewUserRepository(db)
-	queries := NewUserQueryRepository(engine)
+	queries := NewUserQueryRepository(db)
 
 	t.Run("repository round-trips and locks optimistically", func(t *testing.T) {
 		ctx := context.Background()

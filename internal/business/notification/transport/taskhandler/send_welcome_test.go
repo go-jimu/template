@@ -39,8 +39,11 @@ func (d *deliveryFake) DeliverWelcome(context.Context, application.Welcome) erro
 // A task delivers its notification, and one naming no notification fails
 // permanently.
 func TestSendWelcomeHandler(t *testing.T) {
-	notification, err := domain.NewWelcomeNotification(
-		domain.Recipient{Address: "alice@example.com", DisplayName: "Alice"}, "message-1")
+	recipient, err := domain.NewRecipient("alice@example.com", "Alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notification, err := domain.NewWelcomeNotification(recipient, "message-1")
 	if err != nil {
 		t.Fatal(err)
 	}

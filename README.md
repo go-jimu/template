@@ -16,7 +16,7 @@ integration`.
 ~~~bash
 mysql -u root -p jimu < migrations/mysql/schema.sql   # create the schema
 make server                                          # run from the repository root
-make client                                          # call the example client
+go run ./cmd/client                                  # call the example client
 ~~~
 
 Kafka needs one topic per published message kind, such as
@@ -28,8 +28,17 @@ Kafka needs one topic per published message kind, such as
 2. Update "Domain model" or "Design decisions" in the same change when
    business meaning or a design choice changes.
 3. Place code by "Conventions" and register it in its context's Fx module.
-4. Done when `make verify` passes, plus `make integration` when SQL, the
-   schema, or a repository changed.
+4. Done when `make verify` passes with no lint warnings either, plus `make
+   integration` when SQL, the schema, or a repository changed.
+
+The infrastructure (`cmd/server/main.go` and `main_test.go`, `internal/pkg`,
+`configs`, `migrations/mysql/schema.sql` up to the first context's table, the
+Makefile, `.gitignore`, and `.github/workflows/ci.yml`) has the shape `go tool
+jimu new` generates with every capability. The template leads: change it here,
+then open a go-jimu/jimu issue so the skeleton follows.
+`scripts/regenerate.sh <jimu version>` takes in a jimu release; it overwrites
+these files, so review its diff and keep what the skeleton has not caught up
+with. The script says which hand-written lines it carries over.
 
 ## Scope
 
@@ -40,45 +49,13 @@ dead-letter store arrive only when the user asks.
 
 ## Conventions
 
-`internal/architecture_test.go` enforces the dependency rules; these are the
-rest.
+`go tool jimu lint ./...` checks where code goes and what it may depend on.
+`go tool jimu explain` lists every rule and design topic; `go tool jimu
+explain <rule|group|topic>` states the target, an example, and how to move
+existing code there. Start with `go tool jimu explain workflow`.
 
-- **Domain**: Aggregates change state only through behavior methods. Domain
-  Events carry `json` tags, since the Outbox stores them.
-- **Application**: one `Application` per context, one method per write use
-  case with its Command in the same file. A use case saves and dispatches in
-  one `Within`, or `idempotency.DoWithin` when keyed by a request ID. Reads
-  live in `application/query`; reactions to Domain Events in
-  `application/eventhandler`.
-- **Transport**: RPC, Message, and Task Handlers delegate once and map errors.
-- **Infrastructure**: Repositories write through `jimuxorm.DB.Session(ctx)`;
-  Data Objects convert in `convert.go`. Integration Messages are published
-  only through `publication.Bind`.
-- **Runtime**: `pkg.Module` holds what every service has. Each capability
-  (`outbox`, `idempotency`, `messagebus`, `task`) is one package under
-  `internal/pkg` with its own `Module`, configuration section, and tables,
-  listed in `cmd/server/main.go`. Shared resources open and close in Fx hooks;
-  running work joins `pkg.Lifecycle` through `pkg.Contribute` at its Stage.
-- **Errors**: every error becomes an oops error once, at its origin: one we
-  return is built there with `oops.With(...)` (`.New`, `.Errorf`, or `.Wrap`
-  of a sentinel); a dependency's (anything outside this module, go-jimu
-  components and contrib included) is wrapped where our code first receives
-  it. From there it passes up unchanged, also through `Within`, `DoWithin`,
-  and `JoinTx`; `fmt.Errorf("%w: %w", ErrPermanent, err)` only classifies
-  it. The outermost boundary logs it once.
-- **Schema**: `migrations/<database>/schema.sql` is the database's complete
-  current schema; each table names its Owner, the context or `internal/pkg`
-  capability that alone maps it. A change edits it and appends the same change
-  under `patches/`, opening with Intent, Compatibility, and Reversal. Patches
-  only grow; naming, grouping, and applying them belong to the release process.
-- **Code**: a function's doc is one sentence and its body has no comments.
-
-### Logging
-
-The ConnectRPC interceptor writes one access log per RPC; an RPC, Event,
-Message, or Task Handler logs only what its outcome does not show. Logs and
-`oops.With` hold IDs and outcomes, never payloads, headers, credentials, DSNs,
-emails, or names.
+One convention has no rule: a function's doc is one sentence and its body has
+no comments.
 
 ## Domain model
 

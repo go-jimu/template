@@ -34,7 +34,9 @@ const (
 	StageServe
 )
 
-// Runtime is one component that Lifecycle runs.
+// Runtime is one component that Lifecycle runs. Its Name is a constant,
+// unique among the process's runtimes, because Lifecycle orders them, tags
+// their logs and reports their start and shutdown errors by name.
 type Runtime struct {
 	Name    string
 	Stage   Stage
@@ -78,8 +80,9 @@ type lifecycleIn struct {
 //
 // Shared resources, such as the MySQL pool, the Kafka and task clients, and
 // the TracerProvider, stay in their constructors' Fx hooks, which start
-// before the Group and stop after it, within the same fx.StopTimeout; see
-// "Shutdown" in README.md.
+// before the Group and stop after it, within the same fx.StopTimeout. Their
+// timeouts add up, so the deployment's kill grace period exceeds
+// fx.StopTimeout.
 var Lifecycle = fx.Module(
 	"internal.lifecycle",
 	fx.Invoke(func(in lifecycleIn) error {

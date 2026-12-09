@@ -46,9 +46,13 @@ func TestOptionDSN(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			cfg, err := mysql.ParseDSN(c.opt.DSN())
+			dsn, err := c.opt.DSN()
 			if err != nil {
-				t.Fatalf("ParseDSN(%q) = %v", c.opt.DSN(), err)
+				t.Fatalf("DSN() error = %v", err)
+			}
+			cfg, err := mysql.ParseDSN(dsn)
+			if err != nil {
+				t.Fatalf("ParseDSN(%q) = %v", dsn, err)
 			}
 			if cfg.User != c.opt.User || cfg.Passwd != c.opt.Password || cfg.DBName != c.opt.Database ||
 				cfg.Net != "tcp" || cfg.Addr != c.addr {

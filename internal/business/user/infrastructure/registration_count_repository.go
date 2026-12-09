@@ -9,21 +9,21 @@ import (
 	"github.com/samber/oops"
 )
 
-type registrationCounter struct {
+type registrationCountRepository struct {
 	db *jimuxorm.DB
 }
 
-var _ eventhandler.RegistrationCounter = (*registrationCounter)(nil)
+var _ eventhandler.RegistrationCountRepository = (*registrationCountRepository)(nil)
 
-// NewRegistrationCounter returns the writer of the user_registration_daily read model.
-func NewRegistrationCounter(db *jimuxorm.DB) eventhandler.RegistrationCounter {
-	return &registrationCounter{db: db}
+// NewRegistrationCountRepository returns the writer of the user_registration_daily read model.
+func NewRegistrationCountRepository(db *jimuxorm.DB) eventhandler.RegistrationCountRepository {
+	return &registrationCountRepository{db: db}
 }
 
 // Add counts one registration on day in ctx's transaction.
-func (c *registrationCounter) Add(ctx context.Context, day time.Time) error {
+func (r *registrationCountRepository) Add(ctx context.Context, day time.Time) error {
 	errs := oops.With("day", day.Format(time.DateOnly))
-	session, err := c.db.Session(ctx)
+	session, err := r.db.Session(ctx)
 	if err != nil {
 		return errs.Wrap(err)
 	}

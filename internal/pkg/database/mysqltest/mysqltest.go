@@ -1,7 +1,14 @@
 //go:build integration
 
 // Package mysqltest starts MySQL in Docker for integration tests, with
-// migrations/mysql/schema.sql loaded.
+// migrations/mysql/schema.sql loaded, and checks that schema.
+//
+// The schema checks run on a Server: Diff compares schema.sql with the
+// merge-base schema.sql plus the patches added since (ChangeSince), table by
+// table through SHOW CREATE TABLE; Violations reads the physical properties
+// of a built schema from information_schema: InnoDB, utf8mb4 collations,
+// column types, at most 16 indexes per table and 5 columns per index, and no
+// foreign keys, triggers, views, routines or events.
 package mysqltest
 
 import (

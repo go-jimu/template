@@ -7,7 +7,6 @@ package idempotency
 
 import (
 	"log/slog"
-	"os"
 	"time"
 
 	"github.com/go-jimu/components/idempotency"
@@ -23,7 +22,7 @@ import (
 // Config configures the Guard; durations use Go syntax.
 type Config struct {
 	// Owner names this instance in record leases, at most 191 bytes; empty
-	// means the hostname.
+	// means the hostname, or a random name without one.
 	Owner string `json:"owner" toml:"owner" yaml:"owner"`
 	// Lease bounds one execution; a retry after it may run the use case again.
 	Lease string `json:"lease" toml:"lease" yaml:"lease"`
@@ -94,7 +93,7 @@ func NewGuard(
 	}
 	owner := config.Owner
 	if owner == "" {
-		owner, _ = os.Hostname()
+		owner = pkg.Hostname(logger)
 	}
 	return idempotency.New(store,
 		idempotency.WithTransactor(transactor),

@@ -1,0 +1,36 @@
+name: Template
+on:
+  push:
+    branches:
+    - main
+    - master
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# ci.yml comes from jimu's skeleton; this workflow is the template's own.
+jobs:
+  jimu:
+    runs-on: ubuntu-latest
+    steps:
+      # contract/breaking compares local contracts with the merge-base, so it
+      # needs the history.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.x
+      - name: Install buf
+        run: make tools
+      # Experimental rules only warn; the template has no findings.
+      - name: Lint
+        run: |
+          go tool jimu lint --json ./... >"$RUNNER_TEMP/lint.json" || [ $? -eq 1 ]
+          jq -r '.diagnostics[]? | "\(.file):\(.line):\(.column): \(.rule) [\(.severity)]: \(.message)"' "$RUNNER_TEMP/lint.json"
+          jq -e '.errors + .warnings == 0' "$RUNNER_TEMP/lint.json" >/dev/null

@@ -32,6 +32,28 @@ type Recipient struct {
 	DisplayName string `validate:"required,max=64"`
 }
 
+// NewRecipient returns a Recipient with trimmed fields, or
+// ErrInvalidNotification.
+func NewRecipient(address, displayName string) (Recipient, error) {
+	recipient := Recipient{
+		Address:     strings.TrimSpace(address),
+		DisplayName: strings.TrimSpace(displayName),
+	}
+	if err := recipient.Validate(); err != nil {
+		return Recipient{}, err
+	}
+	return recipient, nil
+}
+
+// Validate returns ErrInvalidNotification when the Recipient breaks an
+// invariant.
+func (r Recipient) Validate() error {
+	if err := validate.Struct(r); err != nil {
+		return oops.Join(ErrInvalidNotification, err)
+	}
+	return nil
+}
+
 // WelcomeNotification is the Aggregate Root of one welcome owed to a newly
 // registered person, requested once per Reference (the upstream message ID)
 // and sent once; layers other than Infrastructure change it through its
@@ -45,16 +67,13 @@ type WelcomeNotification struct {
 	Events    event.Collection
 }
 
-// NewWelcomeNotification creates a pending notification with trimmed recipient
-// fields and records WelcomeNotificationRequested, or returns
+// NewWelcomeNotification creates a pending notification to a Recipient from
+// NewRecipient and records WelcomeNotificationRequested, or returns
 // ErrInvalidNotification.
 func NewWelcomeNotification(recipient Recipient, reference string) (*WelcomeNotification, error) {
 	notification := &WelcomeNotification{
-		ID: uuid.Must(uuid.NewV7()).String(),
-		Recipient: Recipient{
-			Address:     strings.TrimSpace(recipient.Address),
-			DisplayName: strings.TrimSpace(recipient.DisplayName),
-		},
+		ID:        uuid.Must(uuid.NewV7()).String(),
+		Recipient: recipient,
 		Reference: reference,
 		Status:    StatusPending,
 		Events:    event.NewCollection(),

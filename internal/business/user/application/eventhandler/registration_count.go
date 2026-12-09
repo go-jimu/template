@@ -13,9 +13,9 @@ import (
 	"github.com/samber/oops"
 )
 
-// RegistrationCounter is the write port of the daily registrations read
-// model.
-type RegistrationCounter interface {
+// RegistrationCountRepository writes the daily registrations read model in
+// the caller's transaction.
+type RegistrationCountRepository interface {
 	// Add counts one registration on day, a UTC midnight, in ctx's transaction.
 	Add(ctx context.Context, day time.Time) error
 }
@@ -25,15 +25,15 @@ type RegistrationCounter interface {
 // in one transaction, so a rerun of a counted event changes nothing.
 type RegistrationCountHandler struct {
 	transactor transaction.Transactor
-	counter    RegistrationCounter
+	counts     RegistrationCountRepository
 }
 
 // NewRegistrationCountHandler creates the daily registrations projector.
 func NewRegistrationCountHandler(
 	transactor transaction.Transactor,
-	counter RegistrationCounter,
+	counts RegistrationCountRepository,
 ) *RegistrationCountHandler {
-	return &RegistrationCountHandler{transactor: transactor, counter: counter}
+	return &RegistrationCountHandler{transactor: transactor, counts: counts}
 }
 
 // Name is the stable name that keys the must-run Event Handler's outbox records.
@@ -46,7 +46,7 @@ func (h *RegistrationCountHandler) Handle(ctx context.Context, created domain.Us
 	}
 	day := RegistrationDay(created.OccurredAt)
 	return h.transactor.Within(ctx, func(ctx context.Context) error {
-		if err := h.counter.Add(ctx, day); err != nil {
+		if err := h.counts.Add(ctx, day); err != nil {
 			return err
 		}
 		return outbox.MarkDone(ctx)

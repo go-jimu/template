@@ -32,7 +32,7 @@ import (
 )
 
 // defaultServiceName names the service when OTEL_SERVICE_NAME is not set.
-const defaultServiceName = "go-jimu-template"
+const defaultServiceName = "template"
 
 // Propagator is the W3C trace context propagation every adapter uses.
 var Propagator propagation.TextMapPropagator = propagation.TraceContext{}
