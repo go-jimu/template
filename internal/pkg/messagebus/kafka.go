@@ -1,8 +1,8 @@
 // Package messagebus provides the shared runtime of Integration Messages: the
 // Kafka publisher and consumer on one client, and the Inbox.
 //
-// pkg.Lifecycle runs the consumer through Consuming; the client closes in its
-// Fx stop hook afterwards, once the Relay, whose must-run handlers publish
+// Module runs the consumer in pkg.Lifecycle; the client closes in its Fx
+// stop hook afterwards, once the Relay, whose must-run handlers publish
 // through it, has shut down. Closing it leaves the consumer group, so a
 // rolling deploy reassigns partitions at once.
 //

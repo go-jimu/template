@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/go-jimu/components/config/loader"
@@ -58,15 +59,14 @@ func loadOption(t *testing.T, dir string) Option {
 	return option
 }
 
-// validate runs each component's start-time configuration check.
+// validate runs the start-time configuration check of every component in Option.
 func validate(option Option) error {
-	return errors.Join(
-		option.MySQL.Validate(),
-		option.EventBus.Validate(),
-		option.Idempotency.Validate(),
-		option.Kafka.Validate(),
-		option.Inbox.Validate(),
-		option.Task.Validate(),
-		option.Connect.Validate(),
-	)
+	var errs []error
+	fields := reflect.ValueOf(option)
+	for i := range fields.NumField() {
+		if section, ok := fields.Field(i).Interface().(interface{ Validate() error }); ok {
+			errs = append(errs, section.Validate())
+		}
+	}
+	return errors.Join(errs...)
 }

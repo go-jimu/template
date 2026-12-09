@@ -54,8 +54,11 @@ rest.
 - **Infrastructure**: Repositories write through `jimuxorm.DB.Session(ctx)`;
   Data Objects convert in `convert.go`. Integration Messages are published
   only through `publication.Bind`.
-- **Runtime**: shared resources open and close in Fx hooks; running work joins
-  the Group in `internal/pkg/lifecycle.go`.
+- **Runtime**: `pkg.Module` holds what every service has. Each capability
+  (`outbox`, `idempotency`, `messagebus`, `task`) is one package under
+  `internal/pkg` with its own `Module`, configuration section, and tables,
+  listed in `cmd/server/main.go`. Shared resources open and close in Fx hooks;
+  running work joins `pkg.Lifecycle` through `pkg.Contribute` at its Stage.
 - **Errors**: every error becomes an oops error once, at its origin: one we
   return is built there with `oops.With(...)` (`.New`, `.Errorf`, or `.Wrap`
   of a sentinel); a dependency's (anything outside this module, go-jimu

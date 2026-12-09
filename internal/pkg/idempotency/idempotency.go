@@ -1,7 +1,8 @@
 // Package idempotency builds the idempotency.Guard that write use cases
 // taking a client request ID run through. Its records live in
 // idempotency_records beside the business tables, so a use case's writes and
-// its replay snapshot commit together. pkg.Lifecycle runs its purge loop.
+// its replay snapshot commit together. Module provides it and runs its purge
+// loop.
 package idempotency
 
 import (
@@ -14,7 +15,9 @@ import (
 	"github.com/go-jimu/components/transaction"
 	idempotencyxorm "github.com/go-jimu/contrib/idempotency/xorm"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	"github.com/go-jimu/template/internal/pkg"
 	"github.com/samber/oops"
+	"go.uber.org/fx"
 )
 
 // Config configures the Guard; durations use Go syntax.
@@ -103,3 +106,12 @@ func NewGuard(
 		idempotency.WithObserver(observer),
 	)
 }
+
+// Module provides the Guard and runs its purge loop.
+var Module = fx.Module(
+	"internal.idempotency",
+	fx.Provide(NewGuard),
+	pkg.Contribute(func(guard *idempotency.Guard, logger *slog.Logger) pkg.Runtime {
+		return pkg.Background("idempotency", pkg.StageMaintain, guard, logger)
+	}),
+)

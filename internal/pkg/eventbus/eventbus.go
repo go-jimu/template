@@ -1,9 +1,10 @@
-// Package eventbus builds the two Domain Event dispatchers. Use cases dispatch
-// to the Outbox inside their transaction; it records the events for the
-// must-run handlers and hands every committed event to the best-effort
-// dispatcher. Every handler run stays on the trace of the request that raised
-// the event, under a span of its own, and logs through the ctx's logger.
-// pkg.Lifecycle starts both dispatchers and shuts them down.
+// Package eventbus builds the best-effort Domain Event dispatcher and picks the
+// event.Dispatcher use cases dispatch to: the Outbox when the outbox
+// capability is composed, which records events for must-run handlers in the
+// use case's transaction and hands every committed event on, otherwise the
+// best-effort dispatcher itself. Every handler run stays on the trace of the
+// request that raised the event, under a span of its own, and logs through the
+// ctx's logger.
 package eventbus
 
 import (
@@ -13,22 +14,22 @@ import (
 
 	"github.com/go-jimu/components/event"
 	"github.com/go-jimu/components/event/inmem"
+	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/components/observe"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"github.com/samber/oops"
+	"go.uber.org/fx"
 )
 
-// Config configures the best-effort dispatcher, and through Outbox the Relay;
-// durations use Go syntax.
+// Config configures the best-effort dispatcher; durations use Go syntax.
 type Config struct {
-	BufferSize     int          `json:"buffer-size" toml:"buffer-size" yaml:"buffer-size"`
-	Workers        int          `json:"workers" toml:"workers" yaml:"workers"`
-	HandlerTimeout string       `json:"handler-timeout" toml:"handler-timeout" yaml:"handler-timeout"`
-	Outbox         OutboxConfig `json:"outbox" toml:"outbox" yaml:"outbox"`
+	BufferSize     int    `json:"buffer-size" toml:"buffer-size" yaml:"buffer-size"`
+	Workers        int    `json:"workers" toml:"workers" yaml:"workers"`
+	HandlerTimeout string `json:"handler-timeout" toml:"handler-timeout" yaml:"handler-timeout"`
 }
 
-// Validate checks Config, Outbox included.
+// Validate checks Config.
 func (c Config) Validate() error {
 	if c.BufferSize < 1 {
 		return oops.Errorf("eventbus buffer-size must be positive")
@@ -45,7 +46,7 @@ func (c Config) Validate() error {
 	if handlerTimeout <= 0 {
 		return oops.Errorf("eventbus handler-timeout must be positive")
 	}
-	return c.Outbox.Validate()
+	return nil
 }
 
 // NewBestEffort creates the in-memory dispatcher for handlers whose effect may
@@ -78,4 +79,19 @@ func NewBestEffort(
 		}),
 	)
 	return dispatcher, dispatcher, nil
+}
+
+// DispatcherIn takes the Outbox when the outbox capability provides one.
+type DispatcherIn struct {
+	fx.In
+	BestEffort *inmem.Dispatcher
+	Outbox     *outbox.Outbox `optional:"true"`
+}
+
+// NewDispatcher returns the Outbox when one is composed, otherwise the best-effort dispatcher.
+func NewDispatcher(in DispatcherIn) event.Dispatcher {
+	if in.Outbox != nil {
+		return in.Outbox
+	}
+	return in.BestEffort
 }

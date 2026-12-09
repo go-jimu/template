@@ -10,70 +10,50 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-jimu/components/event"
-	"github.com/go-jimu/components/event/inmem"
-	"github.com/go-jimu/components/event/outbox"
-	"github.com/go-jimu/components/event/outbox/outboxtest"
-	"github.com/go-jimu/components/idempotency"
-	"github.com/go-jimu/components/idempotency/idempotencytest"
 	"github.com/go-jimu/components/lifecycle"
-	"github.com/go-jimu/components/message/inbox"
-	"github.com/go-jimu/components/message/inbox/inboxtest"
-	"github.com/go-jimu/components/transaction"
-	"github.com/go-jimu/components/transaction/transactiontest"
 	"github.com/go-jimu/template/internal/pkg"
-	"github.com/go-jimu/template/internal/pkg/connectrpc"
-	"github.com/go-jimu/template/internal/pkg/messagebus"
-	"github.com/go-jimu/template/internal/pkg/task"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 )
 
-type probeEvent struct{}
-
-func (probeEvent) Kind() event.Kind { return "probe" }
-
-// entryPoint records its start and shutdown, checks the best-effort dispatcher
-// accepts events on both, and exits on its own when told to.
-type entryPoint struct {
-	name       string
-	journal    *journal
-	bestEffort *inmem.Dispatcher
-	exited     chan struct{}
-	exitErr    error
+// runtime records its start and shutdown in a shared journal, and exits on its own when told to.
+type runtime struct {
+	name    string
+	journal *journal
+	exited  chan struct{}
+	exitErr error
 }
 
-func (e *entryPoint) Start(ctx context.Context) error {
-	e.journal.add("start " + e.name)
-	e.journal.check(e.name+" start", e.bestEffort.Dispatch(ctx, probeEvent{}))
-	e.exited = make(chan struct{})
+func (r *runtime) Start(context.Context) error {
+	r.journal.add("start " + r.name)
+	r.exited = make(chan struct{})
 	return nil
 }
 
-func (e *entryPoint) Shutdown(ctx context.Context) error {
-	e.journal.add("shutdown " + e.name)
-	e.journal.check(e.name+" shutdown", e.bestEffort.Dispatch(ctx, probeEvent{}))
+func (r *runtime) Shutdown(context.Context) error {
+	r.journal.add("shutdown " + r.name)
 	select {
-	case <-e.exited:
+	case <-r.exited:
 	default:
-		close(e.exited)
+		close(r.exited)
 	}
 	return nil
 }
 
-func (e *entryPoint) Exited() <-chan struct{} { return e.exited }
-func (e *entryPoint) ExitErr() error          { return e.exitErr }
+func (r *runtime) Exited() <-chan struct{} { return r.exited }
+func (r *runtime) ExitErr() error          { return r.exitErr }
 
-// exit stops the entry point on its own, as a failed accept loop does.
-func (e *entryPoint) exit(err error) {
-	e.exitErr = err
-	close(e.exited)
+// exit stops the runtime on its own, as a failed accept loop does.
+func (r *runtime) exit(err error) {
+	r.exitErr = err
+	close(r.exited)
 }
+
+var _ lifecycle.Exiter = (*runtime)(nil)
 
 type journal struct {
 	mu      sync.Mutex
 	entries []string
-	errs    []error
 }
 
 func (j *journal) add(entry string) {
@@ -82,93 +62,58 @@ func (j *journal) add(entry string) {
 	j.entries = append(j.entries, entry)
 }
 
-func (j *journal) check(at string, err error) {
-	if err == nil {
-		return
-	}
+func (j *journal) snapshot() []string {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	j.errs = append(j.errs, errors.New(at+": "+err.Error()))
+	return slices.Clone(j.entries)
 }
 
-func (j *journal) snapshot() ([]string, []error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return slices.Clone(j.entries), slices.Clone(j.errs)
-}
-
-// newLifecycle builds pkg.Lifecycle over real dispatchers, Guard, and Inbox on
-// in-memory stores, with fake entry points.
-func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal) {
+// newLifecycle runs pkg.Lifecycle over fake runtimes contributed out of stage order.
+func newLifecycle(t *testing.T) (*fxtest.App, map[string]*runtime, *journal) {
 	t.Helper()
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	bestEffort := inmem.New(inmem.WithLogger(logger))
-	relay, err := outbox.New(new(outboxtest.Store), outbox.NewRegistry(),
-		outbox.WithLogger(logger), outbox.WithBestEffort(bestEffort))
-	if err != nil {
-		t.Fatal(err)
-	}
-	guard, err := idempotency.New(new(idempotencytest.Store), idempotency.WithLogger(logger))
-	if err != nil {
-		t.Fatal(err)
-	}
-	manager, err := transaction.NewManager(new(transactiontest.Driver))
-	if err != nil {
-		t.Fatal(err)
-	}
-	messages, err := inbox.New(&inboxtest.Store{Manager: manager}, manager, inbox.WithLogger(logger))
-	if err != nil {
-		t.Fatal(err)
-	}
 	record := new(journal)
-	consumer := &entryPoint{name: "consumer", journal: record, bestEffort: bestEffort}
-	worker := &entryPoint{name: "worker", journal: record, bestEffort: bestEffort}
-	server := &entryPoint{name: "server", journal: record, bestEffort: bestEffort}
-	app := fxtest.New(t,
-		fx.Supply(
-			logger,
-			bestEffort,
-			relay,
-			guard,
-			messages,
-			messagebus.Consuming{Service: consumer},
-			task.Working{Service: worker},
-			connectrpc.Serving{Service: server},
-		),
-		pkg.Lifecycle,
-	)
-	return app, consumer, server, record
+	stages := map[string]pkg.Stage{
+		"server":     pkg.StageServe,
+		"worker":     pkg.StageConsume,
+		"consumer":   pkg.StageConsume,
+		"relay":      pkg.StageRelay,
+		"dispatcher": pkg.StageDispatch,
+	}
+	runtimes := map[string]*runtime{}
+	options := []fx.Option{fx.Supply(slog.New(slog.NewTextHandler(io.Discard, nil)))}
+	for name, stage := range stages {
+		r := &runtime{name: name, journal: record}
+		runtimes[name] = r
+		options = append(options, pkg.Contribute(func() pkg.Runtime {
+			return pkg.Runtime{Name: name, Stage: stage, Service: r}
+		}))
+	}
+	app := fxtest.New(t, append(options, pkg.Lifecycle)...)
+	return app, runtimes, record
 }
 
-var _ lifecycle.Exiter = (*entryPoint)(nil)
-
-// The best-effort dispatcher outlives the entry points, which start in order and
-// shut down in reverse.
+// Runtimes start by stage, then by name, and shut down in reverse.
 func TestLifecycleOrdersTheRuntimes(t *testing.T) {
-	app, _, _, record := newLifecycle(t)
+	app, _, record := newLifecycle(t)
 	app.RequireStart()
 	app.RequireStop()
 
-	entries, errs := record.snapshot()
 	want := []string{
-		"start consumer", "start worker", "start server",
-		"shutdown server", "shutdown worker", "shutdown consumer",
+		"start dispatcher", "start relay", "start consumer", "start worker", "start server",
+		"shutdown server", "shutdown worker", "shutdown consumer", "shutdown relay", "shutdown dispatcher",
 	}
-	if !slices.Equal(entries, want) {
-		t.Fatalf("runtime order = %q, want %q", entries, want)
-	}
-	if len(errs) > 0 {
-		t.Fatalf("best-effort dispatcher rejected an entry point's event: %v", errs)
+	if got := record.snapshot(); !slices.Equal(got, want) {
+		t.Fatalf("runtime order = %q, want %q", got, want)
 	}
 }
 
 // A runtime that stops on its own shuts the process down with a failing exit
 // code, the others still in order.
 func TestLifecycleShutsDownWhenARuntimeExits(t *testing.T) {
-	app, _, server, record := newLifecycle(t)
+	app, runtimes, record := newLifecycle(t)
 	app.RequireStart()
 
-	server.exit(errors.New("accept loop failed"))
+	runtimes["server"].exit(errors.New("accept loop failed"))
 	select {
 	case signal := <-app.Wait():
 		if signal.ExitCode != 1 {
@@ -179,7 +124,7 @@ func TestLifecycleShutsDownWhenARuntimeExits(t *testing.T) {
 	}
 	app.RequireStop()
 
-	if entries, _ := record.snapshot(); !slices.Contains(entries, "shutdown consumer") {
-		t.Fatalf("runtime order = %q, want the consumer shut down", entries)
+	if entries := record.snapshot(); !slices.Contains(entries, "shutdown dispatcher") {
+		t.Fatalf("runtime order = %q, want the dispatcher shut down", entries)
 	}
 }

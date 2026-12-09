@@ -21,6 +21,7 @@ import (
 	"github.com/go-jimu/template/internal/pkg/database"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
 	"github.com/go-jimu/template/internal/pkg/idempotency"
+	sharedoutbox "github.com/go-jimu/template/internal/pkg/outbox"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -49,12 +50,10 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	config := eventbus.Config{
-		BufferSize: 1, Workers: 1, HandlerTimeout: "1s",
-		Outbox: eventbus.OutboxConfig{
-			Owner: "integration", Lease: "30s", PollInterval: "100ms", Workers: 1, BatchSize: 8,
-			MinBackoff: "100ms", MaxBackoff: "1s", Retention: "24h",
-		},
+	config := eventbus.Config{BufferSize: 1, Workers: 1, HandlerTimeout: "1s"}
+	outboxConfig := sharedoutbox.Config{
+		Owner: "integration", Lease: "30s", PollInterval: "100ms", Workers: 1, BatchSize: 8,
+		MinBackoff: "100ms", MaxBackoff: "1s", Retention: "24h",
 	}
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
@@ -66,10 +65,11 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	if err = bestEffort.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	relay, dispatcher, err := eventbus.NewOutbox(config, db, outbox.NewRegistry(), bestEffort, logger, observer)
+	relay, err := sharedoutbox.NewOutbox(outboxConfig, db, outbox.NewRegistry(), bestEffort, logger, observer)
 	if err != nil {
 		t.Fatal(err)
 	}
+	dispatcher := eventbus.NewDispatcher(eventbus.DispatcherIn{BestEffort: bestEffort, Outbox: relay})
 	published := make(publishedMessages, 1)
 	if err = publication.Bind(relay, published); err != nil {
 		t.Fatal(err)
