@@ -9,6 +9,7 @@ require (
 	github.com/XSAM/otelsql v0.44.0
 	github.com/go-jimu/components v1.0.6
 	github.com/go-jimu/contrib/event/outbox/xorm v1.0.2
+	github.com/go-jimu/contrib/idempotency/xorm v1.0.1
 	github.com/go-jimu/contrib/message/kafka v1.0.3
 	github.com/go-jimu/contrib/observe/otel v1.0.0
 	github.com/go-jimu/contrib/transaction/xorm v1.0.0

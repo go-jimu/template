@@ -8,6 +8,7 @@ import (
 	"github.com/go-jimu/template/internal/pkg/connectrpc"
 	"github.com/go-jimu/template/internal/pkg/database"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
+	"github.com/go-jimu/template/internal/pkg/idempotency"
 	"github.com/go-jimu/template/internal/pkg/messagebus"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	"go.uber.org/fx"
@@ -26,5 +27,6 @@ var Module = fx.Module(
 	fx.Provide(eventbus.NewBestEffort),
 	fx.Provide(outbox.NewRegistry),
 	fx.Provide(eventbus.NewOutbox),
+	fx.Provide(idempotency.NewGuard),
 	fx.Provide(messagebus.NewKafka),
 )

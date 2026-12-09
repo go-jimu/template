@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/go-jimu/components/idempotency"
 	"github.com/go-jimu/components/transaction"
 	"github.com/samber/oops"
 )
@@ -68,6 +69,8 @@ func TestMapErrorTransactionOutcomes(t *testing.T) {
 		"outcome unknown on cancel": {
 			errors.Join(transaction.ErrOutcomeUnknown, context.Canceled), connect.CodeUnknown,
 		},
+		"request in progress": {idempotency.ErrInProgress, connect.CodeAborted},
+		"request_id reused":   {idempotency.ErrFingerprintMismatch, connect.CodeInvalidArgument},
 	} {
 		t.Run(name, func(t *testing.T) {
 			mapped := mapError(tc.err)

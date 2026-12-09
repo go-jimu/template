@@ -63,6 +63,7 @@ func validate(option Option) error {
 	return errors.Join(
 		option.MySQL.Validate(),
 		option.EventBus.Validate(),
+		option.Idempotency.Validate(),
 		option.Kafka.Validate(),
 		option.Connect.Validate(),
 	)

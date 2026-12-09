@@ -16,6 +16,7 @@ import (
 	"github.com/go-jimu/template/gen/user/private/v1/userv1connect"
 	userpublicv1 "github.com/go-jimu/template/gen/user/public/v1"
 	"github.com/go-jimu/template/gen/user/public/v1/userpublicv1connect"
+	"github.com/google/uuid"
 	"github.com/samber/oops"
 )
 
@@ -25,12 +26,16 @@ func main() {
 		"http://localhost:8080",
 		connecthttp.WithGRPC(),
 	)))
+	// One request ID per registration, generated before the first attempt:
+	// a retry of this registration sends the same request, ID included, and
+	// gets the first response back instead of a second user.
 	response, err := client.Create(
 		context.Background(),
 		&userv1.CreateRequest{
-			Name:     "template-user",
-			Password: "change-me-123",
-			Email:    "template@example.com",
+			RequestId: uuid.Must(uuid.NewV7()).String(),
+			Name:      "template-user",
+			Password:  "change-me-123",
+			Email:     "template@example.com",
 		},
 	)
 	if err != nil {

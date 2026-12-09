@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"connectrpc.com/connect/v2"
+	"github.com/go-jimu/components/idempotency"
 	"github.com/go-jimu/components/transaction"
 	"github.com/go-jimu/template/internal/business/user/domain"
 )
@@ -17,11 +18,18 @@ import (
 // Transaction outcomes and context ends carry a fixed message, since they
 // wrap the driver's or the network's error, such as a dial address. An
 // unknown commit outcome is matched first: a commit cut short by a canceled
-// ctx may still have committed, so the client checks before it retries.
+// ctx may still have committed. A request with a request ID retries with the
+// same ID, which replays it if it committed; any other request checks before
+// it retries.
 func mapError(err error) error {
 	switch {
 	case errors.Is(err, transaction.ErrOutcomeUnknown):
-		return connect.NewError(connect.CodeUnknown, "commit outcome unknown; check before retrying").WithCause(err)
+		return connect.NewError(connect.CodeUnknown,
+			"outcome unknown; retry with the same request_id, or check before retrying a request without one").WithCause(err)
+	case errors.Is(err, idempotency.ErrInProgress):
+		return connect.NewError(connect.CodeAborted, "a request with this request_id is still running; retry later").WithCause(err)
+	case errors.Is(err, idempotency.ErrFingerprintMismatch):
+		return connect.NewError(connect.CodeInvalidArgument, "request_id was already used for a different request").WithCause(err)
 	case errors.Is(err, transaction.ErrConflict):
 		return connect.NewError(connect.CodeAborted, "transaction conflict; retry").WithCause(err)
 	case errors.Is(err, context.Canceled):

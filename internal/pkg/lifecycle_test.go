@@ -14,6 +14,8 @@ import (
 	"github.com/go-jimu/components/event/inmem"
 	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/components/event/outbox/outboxtest"
+	"github.com/go-jimu/components/idempotency"
+	"github.com/go-jimu/components/idempotency/idempotencytest"
 	"github.com/go-jimu/components/lifecycle"
 	"github.com/go-jimu/template/internal/pkg"
 	"github.com/go-jimu/template/internal/pkg/connectrpc"
@@ -91,14 +93,19 @@ func (j *journal) snapshot() ([]string, []error) {
 	return slices.Clone(j.entries), slices.Clone(j.errs)
 }
 
-// newLifecycle builds pkg.Lifecycle over a real best-effort dispatcher and
-// Outbox, on an in-memory store, and two fake entry points.
+// newLifecycle builds pkg.Lifecycle over a real best-effort dispatcher,
+// Outbox, and idempotency Guard, on in-memory stores, and two fake entry
+// points.
 func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal) {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	bestEffort := inmem.New(inmem.WithLogger(logger))
 	relay, err := outbox.New(new(outboxtest.Store), outbox.NewRegistry(),
 		outbox.WithLogger(logger), outbox.WithBestEffort(bestEffort))
+	if err != nil {
+		t.Fatal(err)
+	}
+	guard, err := idempotency.New(new(idempotencytest.Store), idempotency.WithLogger(logger))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,6 +117,7 @@ func newLifecycle(t *testing.T) (*fxtest.App, *entryPoint, *entryPoint, *journal
 			logger,
 			bestEffort,
 			relay,
+			guard,
 			messagebus.Consuming{Service: consumer},
 			connectrpc.Serving{Service: server},
 		),

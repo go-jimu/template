@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-jimu/components/event/inmem"
 	"github.com/go-jimu/components/event/outbox"
+	"github.com/go-jimu/components/idempotency"
 	"github.com/go-jimu/components/lifecycle"
 	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/template/internal/pkg/connectrpc"
@@ -27,7 +28,8 @@ import (
 //     first commit.
 //  2. The Relay, so the records of the first requests are handed to it at
 //     commit.
-//  3. The entry points: the Kafka consumer, once it reached a broker, then the
+//  3. The idempotency Guard's purge loop.
+//  4. The entry points: the Kafka consumer, once it reached a broker, then the
 //     ConnectRPC server. A task worker or scheduler added later belongs here.
 //
 // Shutdown runs them in reverse and lets each finish its running work: a
@@ -47,6 +49,7 @@ var Lifecycle = fx.Module(
 		logger *slog.Logger,
 		bestEffort *inmem.Dispatcher,
 		relay *outbox.Outbox,
+		guard *idempotency.Guard,
 		consuming messagebus.Consuming,
 		serving connectrpc.Serving,
 	) error {
@@ -58,12 +61,18 @@ var Lifecycle = fx.Module(
 			}
 		}))
 		relayLogger := logger.With(slog.String("component", "outbox"))
+		guardLogger := logger.With(slog.String("component", "idempotency"))
 		if err := errors.Join(
 			group.Add("eventbus", bestEffort),
 			group.AddRunner("outbox", relay,
 				// Run's ctx carries values only: Shutdown stops the Relay.
 				lifecycle.WithRunContext(func() context.Context {
 					return logging.NewContext(context.Background(), relayLogger)
+				})),
+			group.AddRunner("idempotency", guard,
+				// Run's ctx carries values only: Shutdown stops the purge loop.
+				lifecycle.WithRunContext(func() context.Context {
+					return logging.NewContext(context.Background(), guardLogger)
 				})),
 			group.Add("messagebus.kafka", consuming.Service),
 			group.Add("connectrpc", serving.Service),

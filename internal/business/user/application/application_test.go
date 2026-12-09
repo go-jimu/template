@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/go-jimu/components/event"
+	"github.com/go-jimu/components/idempotency"
+	"github.com/go-jimu/components/idempotency/idempotencytest"
 	"github.com/go-jimu/components/transaction"
 	"github.com/go-jimu/components/transaction/transactiontest"
 	"github.com/go-jimu/template/internal/business/user/application"
@@ -76,7 +78,11 @@ func newApplication(
 	if err != nil {
 		t.Fatal(err)
 	}
-	return application.NewApplication(manager, repository, dispatcher), driver
+	guard, err := idempotency.New(&idempotencytest.Store{Manager: manager}, idempotency.WithTransactor(manager))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return application.NewApplication(manager, repository, dispatcher, guard), driver
 }
 
 // Intent: the User and its events commit in one transaction, so the Outbox
@@ -88,7 +94,7 @@ func TestCreateUserSavesAndDispatchesInOneTransaction(t *testing.T) {
 	app, driver := newApplication(t, repository, dispatcher)
 
 	result, err := app.CreateUser(context.Background(), application.CreateUser{
-		Name: "Alice", Password: "current-pass", Email: "alice@example.com",
+		RequestID: "request-1", Name: "Alice", Password: "current-pass", Email: "alice@example.com",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -116,7 +122,7 @@ func TestCreateUserDoesNotDispatchWhenSaveFails(t *testing.T) {
 	app, driver := newApplication(t, &repositoryFake{saveErr: saveErr}, dispatcher)
 
 	_, err := app.CreateUser(context.Background(), application.CreateUser{
-		Name: "Alice", Password: "current-pass", Email: "alice@example.com",
+		RequestID: "request-1", Name: "Alice", Password: "current-pass", Email: "alice@example.com",
 	})
 	if !errors.Is(err, saveErr) {
 		t.Fatalf("CreateUser() error = %v, want %v", err, saveErr)
@@ -136,7 +142,7 @@ func TestCreateUserRollsBackWhenDispatchFails(t *testing.T) {
 	app, driver := newApplication(t, &repositoryFake{}, dispatcher)
 
 	_, err := app.CreateUser(context.Background(), application.CreateUser{
-		Name: "Alice", Password: "current-pass", Email: "alice@example.com",
+		RequestID: "request-1", Name: "Alice", Password: "current-pass", Email: "alice@example.com",
 	})
 	if !errors.Is(err, event.ErrDispatcherClosed) {
 		t.Fatalf("CreateUser() error = %v, want %v", err, event.ErrDispatcherClosed)

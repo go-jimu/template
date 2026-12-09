@@ -20,6 +20,7 @@ import (
 	"github.com/go-jimu/template/internal/business/user/infrastructure/publication"
 	"github.com/go-jimu/template/internal/pkg/database"
 	"github.com/go-jimu/template/internal/pkg/eventbus"
+	"github.com/go-jimu/template/internal/pkg/idempotency"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -40,9 +41,10 @@ func (p publishedMessages) Publish(ctx context.Context, m message.Message) error
 	return nil
 }
 
-// Intent: registration commits the User and its outbox record together, the
-// Relay publishes UserRegisteredV1 under the record's stable message ID, and a
-// rolled back registration leaves neither. The handler runs under a span of
+// Intent: registration commits the User, its outbox records, and its request's
+// replay snapshot together, a retry of the request replays it, the Relay
+// publishes UserRegisteredV1 under a stable message ID, and a rolled back
+// registration leaves none of them. The handler runs under a span of
 // its own on the registration's trace.
 func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	engine := newMySQLEngine(t)
@@ -82,7 +84,13 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	repository := NewUserRepository(db)
-	app := application.NewApplication(transactor, repository, dispatcher)
+	guard, err := idempotency.NewGuard(idempotency.Config{
+		Owner: "integration", Lease: "30s", Retention: "24h", PurgeInterval: "1h",
+	}, db, transactor, logger, observer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := application.NewApplication(transactor, repository, dispatcher, guard)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -100,11 +108,28 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 
 	t.Run("committed registration is published once", func(t *testing.T) {
 		requestCtx, request := provider.Tracer("test").Start(ctx, "request")
-		created, err := app.CreateUser(requestCtx, application.CreateUser{
-			Name: "Outbox", Password: "current-pass", Email: "outbox@example.com",
-		})
+		command := application.CreateUser{
+			RequestID: "registration-outbox", Name: "Outbox", Password: "current-pass", Email: "outbox@example.com",
+		}
+		created, err := app.CreateUser(requestCtx, command)
 		if err != nil {
 			t.Fatal(err)
+		}
+		// A retry, as after a lost reply, replays the registration: the
+		// count and record checks below see one registration.
+		retried, err := app.CreateUser(requestCtx, command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if retried.ID != created.ID {
+			t.Fatalf("retried User %q, want the first %q", retried.ID, created.ID)
+		}
+		var completed int
+		if _, err = engine.SQL("SELECT COUNT(*) FROM idempotency_records WHERE scope = 'user.create' AND status = 2").Get(&completed); err != nil {
+			t.Fatal(err)
+		}
+		if completed != 1 {
+			t.Fatalf("completed registration requests = %d, want 1", completed)
 		}
 
 		request.End()
@@ -128,10 +153,14 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		if got.span.TraceID() != request.SpanContext().TraceID() {
 			t.Fatalf("handler trace = %s, want the registration's %s", got.span.TraceID(), request.SpanContext().TraceID())
 		}
+		// The registration commits inside the Guard's execution span, so the
+		// handler runs under it, on the registration's trace.
 		handled := endedSpan(t, recorder, got.span.SpanID())
-		if handled.Name() != "event.outbox.handle" || handled.Parent().SpanID() != request.SpanContext().SpanID() {
-			t.Fatalf("handler span %q has parent %s, want event.outbox.handle under the registration span %s",
-				handled.Name(), handled.Parent().SpanID(), request.SpanContext().SpanID())
+		executed := endedSpan(t, recorder, handled.Parent().SpanID())
+		if handled.Name() != "event.outbox.handle" || executed.Name() != "idempotency.execute" ||
+			executed.Parent().SpanID() != request.SpanContext().SpanID() {
+			t.Fatalf("handler span %q under %q under %s, want event.outbox.handle under the Guard's span under the registration span %s",
+				handled.Name(), executed.Name(), executed.Parent().SpanID(), request.SpanContext().SpanID())
 		}
 		select {
 		case again := <-published:
@@ -188,7 +217,7 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 
 	t.Run("committed password change is published", func(t *testing.T) {
 		created, err := app.CreateUser(ctx, application.CreateUser{
-			Name: "Changer", Password: "current-pass", Email: "changer@example.com",
+			RequestID: "registration-changer", Name: "Changer", Password: "current-pass", Email: "changer@example.com",
 		})
 		if err != nil {
 			t.Fatal(err)

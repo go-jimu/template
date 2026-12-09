@@ -93,7 +93,15 @@ type CreateRequest struct {
 	// password is the initial raw password.
 	Password string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
 	// email is the user's email address.
-	Email         string `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`
+	Email string `protobuf:"bytes,3,opt,name=email,proto3" json:"email,omitempty"`
+	// request_id is a UUID the client generates once per registration and
+	// sends again on every retry of it. A retry with the same request_id and
+	// the same name and email returns the first response instead of
+	// registering a second user, so a client that saw UNKNOWN, ABORTED, or a
+	// lost reply retries safely. The server keeps it for its idempotency
+	// retention, 24 hours by default. Reusing it for a different name or email
+	// fails with INVALID_ARGUMENT.
+	RequestId     string `protobuf:"bytes,4,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -145,6 +153,13 @@ func (x *CreateRequest) GetPassword() string {
 func (x *CreateRequest) GetEmail() string {
 	if x != nil {
 		return x.Email
+	}
+	return ""
+}
+
+func (x *CreateRequest) GetRequestId() string {
+	if x != nil {
+		return x.RequestId
 	}
 	return ""
 }
@@ -516,11 +531,13 @@ const file_user_private_v1_user_api_proto_rawDesc = "" +
 	"\x04User\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
-	"\x05email\x18\x03 \x01(\tR\x05email\"U\n" +
+	"\x05email\x18\x03 \x01(\tR\x05email\"t\n" +
 	"\rCreateRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x14\n" +
-	"\x05email\x18\x03 \x01(\tR\x05email\";\n" +
+	"\x05email\x18\x03 \x01(\tR\x05email\x12\x1d\n" +
+	"\n" +
+	"request_id\x18\x04 \x01(\tR\trequestId\";\n" +
 	"\x0eCreateResponse\x12)\n" +
 	"\x04user\x18\x01 \x01(\v2\x15.user.private.v1.UserR\x04user\"\x1c\n" +
 	"\n" +

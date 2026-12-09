@@ -43,8 +43,8 @@ components; a library serving the same role (Gin, GORM, a second DI container)
 stays out. The example implements exactly the "Domain model": email
 uniqueness, account activation, a deletion lifecycle (`deleted_at` is
 technical), a Notification Aggregate, a real notification provider, task
-processors, a dead-letter store, and idempotency storage arrive when the user
-asks, each starting from an explicit failure-tolerance decision.
+processors, and a dead-letter store arrive when the user asks, each starting
+from an explicit failure-tolerance decision.
 
 ## Conventions
 
@@ -56,7 +56,8 @@ rest.
   carries `json` tags, since the Outbox stores it.
 - **Application**: one `Application` per context, one method per write use
   case, with its Command in the same file. A use case runs the Aggregate's
-  behavior first, then saves and dispatches its events in one `Within`. Reads
+  behavior first, then saves and dispatches its events in one `Within`, or in
+  `idempotency.DoWithin` when it takes a client request ID. Reads
   are query objects in `application/query` that never load the Aggregate. A
   handler in `application/eventhandler` reacts to a Domain Event with a
   business decision.
@@ -92,12 +93,18 @@ The accepted business model, and only that.
 | --- | --- |
 | User | A person identity with profile and credential data owned by the User context. |
 | Registration | Creation of a valid User with a new stable identity. |
+| Registration Request | A client's request to register, named by a request ID the client generates once and sends again on every retry of it. |
 | Credential | The secret that proves control of a User identity. |
 | User Created | The User context's internal fact recorded at registration. |
 | User Registered | The stable fact published to other contexts after a User was created. |
 | Password Changed | The fact that a User replaced their credential, published to other contexts, such as for a security notice. It never carries the credential. |
 | Daily Registrations | The number of Users registered on each UTC day. |
 | Welcome Notification | The Notification context's reaction to a registered User. |
+
+A Registration Request registers at most one User: within 24 hours, a retry
+with the same request ID, name, and email returns the first result, and one
+with another name or email is rejected. The password takes no part in telling
+a retry apart.
 
 The User context is the source of truth for User identity, display name,
 email, and credentials; `internal/business/user/domain` holds their rules. It
@@ -144,8 +151,12 @@ listens to that event.
 
 ### Failures
 
-A commit whose reply is lost is `unknown` to the client: the User may exist,
-and `Create` has no idempotency key, so the client checks before it retries.
+A commit whose reply is lost is `unknown` to the client: the User may exist.
+`Create` takes a `request_id`, so the client retries with the same one: a
+committed registration replays, one still running answers `aborted` until it
+ends or its lease (`idempotency.lease`) runs out, and one that rolled back runs
+again. Records stay for `idempotency.retention`, 24 hours, in
+`idempotency_records`, and the Guard purges them after.
 A record whose handler fails permanently stops; failed records retry when an
 instance starts, and an operator skips one event with `Store.Skip`, with
 `Store.Counts` reporting each handler's backlog.
