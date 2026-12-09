@@ -1,7 +1,7 @@
 //go:build integration
 
-// Package mysqltest starts MySQL in Docker for integration tests, with the
-// repository's migrations applied.
+// Package mysqltest starts MySQL in Docker for integration tests, with
+// migrations/mysql/schema.sql loaded.
 package mysqltest
 
 import (
@@ -16,21 +16,17 @@ import (
 	"xorm.io/xorm"
 )
 
-// NewEngine starts MySQL 8.4 with every migration applied in file-name order and
-// stops it when t ends.
+// NewEngine starts MySQL 8.4 with the schema loaded and stops it when t ends.
 func NewEngine(t *testing.T) *xorm.Engine {
 	t.Helper()
 	ctx := context.Background()
 	_, file, _, _ := runtime.Caller(0)
-	migrations, err := filepath.Glob(filepath.Join(filepath.Dir(file), "../../../../migrations/*.sql"))
-	if err != nil || len(migrations) == 0 {
-		t.Fatalf("migrations = %v, %v", migrations, err)
-	}
+	schema := filepath.Join(filepath.Dir(file), "../../../../migrations/mysql/schema.sql")
 	container, err := mysql.Run(ctx, "mysql:8.4",
 		mysql.WithDatabase("jimu"),
 		mysql.WithUsername("jimu"),
 		mysql.WithPassword("jimu"),
-		mysql.WithScripts(migrations...),
+		mysql.WithScripts(schema),
 	)
 	testcontainers.CleanupContainer(t, container)
 	if err != nil {
