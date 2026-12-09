@@ -83,6 +83,7 @@ CREATE TABLE `user_account` (
   COMMENT='User Aggregate persistence';
 
 -- Owner: user
+-- Role: projection
 -- The Daily Registrations read model, projected from UserCreated; rebuildable
 -- from `user_account`.
 CREATE TABLE `user_registration_daily` (

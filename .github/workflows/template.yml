@@ -35,3 +35,9 @@ jobs:
           scripts/regenerate.sh
           git diff --exit-code
           test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+      # Experimental rules only warn; the reference output has no findings.
+      - name: Lint
+        run: |
+          go tool jimu lint --json ./... >"$RUNNER_TEMP/lint.json" || [ $? -eq 1 ]
+          jq -r '.diagnostics[]? | "\(.file):\(.line):\(.column): \(.rule) [\(.severity)]: \(.message)"' "$RUNNER_TEMP/lint.json"
+          jq -e '.errors + .warnings == 0' "$RUNNER_TEMP/lint.json" >/dev/null
