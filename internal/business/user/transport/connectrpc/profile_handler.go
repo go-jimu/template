@@ -17,7 +17,7 @@ type ProfileHandler struct {
 
 var _ userpublicv1connect.ProfileServiceHandler = (*ProfileHandler)(nil)
 
-// NewProfileHandler creates the ProfileService handler.
+// NewProfileHandler creates the ProfileService RPC Handler.
 func NewProfileHandler(users *query.Users) userpublicv1connect.ProfileServiceHandler {
 	return &ProfileHandler{users: users}
 }

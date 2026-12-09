@@ -9,7 +9,7 @@ import (
 const EventKindWelcomeNotificationRequested event.Kind = "notification.welcome-requested"
 
 // WelcomeNotificationRequested records that a WelcomeNotification awaits
-// delivery; it carries only the ID, and handlers load the Aggregate.
+// delivery; it carries only the ID, and Event Handlers load the Aggregate.
 type WelcomeNotificationRequested struct {
 	NotificationID string    `json:"notification_id"`
 	OccurredAt     time.Time `json:"occurred_at"`

@@ -30,8 +30,8 @@ func NewCarrier(logger *slog.Logger) *Carrier {
 	return &Carrier{logger: logger}
 }
 
-// Intercept returns the server interceptor, which recovers a handler panic as
-// CodeInternal.
+// Intercept returns the server interceptor, which recovers an RPC Handler panic
+// as CodeInternal.
 func (c *Carrier) Intercept() connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) (err error) {

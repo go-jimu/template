@@ -1,7 +1,7 @@
 // Package connectrpc adapts the User context's RPC contracts, the private
-// UserService and the public ProfileService. A handler validates the request,
-// delegates once (writes to the Application, reads to query.Users), and
-// translates errors to Connect codes with mapError.
+// UserService and the public ProfileService. An RPC Handler validates the
+// request, delegates once (writes to the Application, reads to query.Users),
+// and translates errors to Connect codes with mapError.
 package connectrpc
 
 import (
@@ -23,7 +23,7 @@ type Handler struct {
 
 var _ userv1connect.UserServiceHandler = (*Handler)(nil)
 
-// NewHandler creates the UserService handler.
+// NewHandler creates the UserService RPC Handler.
 func NewHandler(app *application.Application, users *query.Users) userv1connect.UserServiceHandler {
 	return &Handler{application: app, users: users}
 }

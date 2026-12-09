@@ -68,8 +68,8 @@ type lifecycleIn struct {
 }
 
 // Lifecycle runs every contributed Runtime in one lifecycle.Group that one Fx
-// hook starts and shuts down; list it after every module, so handlers are
-// bound before the runtimes start.
+// hook starts and shuts down; list it after every module, so RPC, Event,
+// Message, and Task Handlers are bound before the runtimes start.
 //
 // Shutdown lets each runtime finish its running work; unfinished records and
 // messages wait for the next instance or redelivery, and only the best-effort
