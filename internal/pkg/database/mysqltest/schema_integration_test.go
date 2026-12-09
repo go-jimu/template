@@ -16,12 +16,7 @@ import (
 // migrations is the directory of the database the schema checks cover.
 const migrations = "../../../../migrations/mysql"
 
-// schema.sql equals the merge-base schema plus the patches added since and keeps
-// the physical conventions; both checks reject a fixture that breaks them.
-//
-// SCHEMA_BASE names the branch the change merges into, origin/HEAD by default;
-// without a merge-base with it, as in a clone without history, the replay
-// check skips.
+// schema.sql equals the schema at the merge-base with SCHEMA_BASE (origin/HEAD by default, skipped without one) plus the patches added since, and keeps the physical conventions that the fixtures break.
 func TestMySQLSchema(t *testing.T) {
 	server := mysqltest.NewServer(t)
 

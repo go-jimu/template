@@ -34,7 +34,9 @@ const (
 	StageServe
 )
 
-// Runtime is one component that Lifecycle runs.
+// Runtime is one component that Lifecycle runs. Its Name is a constant,
+// unique among the process's runtimes, because Lifecycle orders them, tags
+// their logs and reports their start and shutdown errors by name.
 type Runtime struct {
 	Name    string
 	Stage   Stage

@@ -198,7 +198,7 @@ func NewServer(
 
 func (s *server) Start(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
-		return err
+		return oops.Wrap(err)
 	}
 	s.mu.Lock()
 	switch {

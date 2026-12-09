@@ -90,7 +90,7 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 			t.Errorf("span %q has parent %s, want the caller span", span.Name(), span.Parent().SpanID())
 		}
 		for _, attribute := range span.Attributes() {
-			if strings.Contains(attribute.Value.Emit(), secret) {
+			if strings.Contains(attribute.Value.String(), secret) {
 				t.Errorf("span %q records the argument value in %s", span.Name(), attribute.Key)
 			}
 			if attribute.Key == "db.query.text" {

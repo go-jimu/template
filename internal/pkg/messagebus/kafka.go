@@ -7,7 +7,10 @@
 // rolling deploy reassigns partitions at once.
 //
 // Tracing: a publish injects the publisher's traceparent into the record
-// headers, and a Message Handler continues the producer's trace.
+// headers, and a Message Handler continues the producer's trace. The consumer
+// observes each handled record through the process's observe.Observer: one
+// span over its decoding and Message Handlers, ending with its outcome.
+// message.Logging logs each handled message.
 package messagebus
 
 import (
@@ -20,6 +23,7 @@ import (
 	"github.com/go-jimu/components/lifecycle"
 	"github.com/go-jimu/components/logging"
 	"github.com/go-jimu/components/message"
+	"github.com/go-jimu/components/observe"
 	jimukafka "github.com/go-jimu/contrib/message/kafka"
 	otelobs "github.com/go-jimu/contrib/observe/otel"
 	"github.com/go-jimu/template/internal/pkg/telemetry"
@@ -164,6 +168,7 @@ func NewKafka(
 	option Option,
 	logger *slog.Logger,
 	tracerProvider trace.TracerProvider,
+	observer observe.Observer,
 ) (KafkaOut, error) {
 	parsed, err := option.parse()
 	if err != nil {
@@ -195,6 +200,7 @@ func NewKafka(
 		jimukafka.WithMaxPollRecords(option.MaxPollRecords),
 		jimukafka.WithLogger(kafkaLogger),
 		jimukafka.WithRecordContext(continueRecordTrace),
+		jimukafka.WithObserver(observer),
 	)
 	if err != nil {
 		client.Close()

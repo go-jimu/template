@@ -371,7 +371,7 @@ func TestServerShutdownAfterFailedBind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer occupied.Close()
+	t.Cleanup(func() { _ = occupied.Close() })
 	out, err := sharedconnectrpc.NewServer(sharedconnectrpc.Option{
 		Addr: occupied.Addr().String(), ShutdownDelay: "1m",
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)), sdktrace.NewTracerProvider())

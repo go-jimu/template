@@ -1,0 +1,61 @@
+# golangci-lint carries the general Go checks; go tool jimu lint carries the
+# go-jimu conventions. make lint runs both.
+version: "2"
+
+run:
+  # make integration's tests are checked with the rest.
+  build-tags:
+    - integration
+
+linters:
+  enable:
+    - depguard
+    - forbidigo
+    - gosec
+  settings:
+    depguard:
+      rules:
+        retired:
+          list-mode: lax
+          deny:
+            - pkg: github.com/pkg/errors
+              desc: github.com/samber/oops is its maintained successor
+            - pkg: github.com/golang/protobuf
+              desc: google.golang.org/protobuf is its maintained successor
+            - pkg: github.com/bufbuild/connect-go
+              desc: connectrpc.com/connect is its maintained successor
+            - pkg: github.com/satori/go.uuid
+              desc: github.com/google/uuid is its maintained successor
+        # Test support packages (a package path ending in test) serve
+        # _test.go files and the other test support packages.
+        test-support:
+          list-mode: lax
+          files:
+            - $all
+            - "!$test"
+            - "!**/*test/*.go"
+          deny:
+            - pkg: "github.com/go-jimu/template/internal/pkg/database/mysqltest"
+              desc: test support; import it from _test.go files
+            - pkg: github.com/go-jimu/components/event/outbox/outboxtest
+              desc: test support; import it from _test.go files
+            - pkg: github.com/go-jimu/components/idempotency/idempotencytest
+              desc: test support; import it from _test.go files
+            - pkg: github.com/go-jimu/components/message/inbox/inboxtest
+              desc: test support; import it from _test.go files
+            - pkg: github.com/go-jimu/components/transaction/transactiontest
+              desc: test support; import it from _test.go files
+            - pkg: net/http/httptest
+              desc: test support; import it from _test.go files
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^uuid\.(New|NewString)$
+          pkg: ^github\.com/google/uuid$
+          msg: IDs are UUIDv7, which sort in creation order; create them with uuid.NewV7
+    gosec:
+      # The http.Server timeout checks: G112 (ReadHeaderTimeout) and G114
+      # (http.ListenAndServe and friends, which set no timeouts).
+      includes:
+        - G112
+        - G114

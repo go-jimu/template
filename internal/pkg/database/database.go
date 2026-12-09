@@ -2,6 +2,13 @@
 // engine over a traced connection pool, the go-jimu transaction Manager over
 // it, and the column types of its tables.
 //
+// The schema is migrations/<db>/schema.sql with its reviewed patches, applied
+// by the migration step: every data object field maps a column of its table
+// there, each contrib store's table matches the store's Schema(), and xorm's
+// Sync, Sync2, SyncWithOptions, CreateTables and CreateTable serve tests and
+// test support packages only, since they would alter the database outside
+// that schema.
+//
 // The engine stays open on stop: MySQL rolls back any transaction still open
 // when the process exits, so closing the pool would only risk closing it under
 // work still draining.
