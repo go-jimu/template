@@ -1,6 +1,6 @@
 // Package database opens the business MySQL database: the shared xorm
-// engine, the go-jimu transaction Manager over it, and the column types of
-// its tables.
+// engine over a traced connection pool, the go-jimu transaction Manager over
+// it, and the column types of its tables.
 package database
 
 import (
@@ -13,12 +13,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/XSAM/otelsql"
 	"github.com/go-jimu/components/transaction"
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-sql-driver/mysql"
 	"github.com/samber/oops"
+	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/fx"
 	"xorm.io/xorm"
+	"xorm.io/xorm/core"
 )
 
 // Option configures the MySQL connection pool. MaxIdleTime and MaxLifetime
@@ -89,8 +92,8 @@ func (o Option) DSN() string {
 	return cfg.FormatDSN()
 }
 
-// NewMySQLDriver creates the shared xorm engine and pings it on start. It
-// leaves the engine open on stop: MySQL rolls back a transaction still open
+// NewMySQLDriver creates the shared xorm engine and pings it on start. Its
+// pool traces statements with tracerProvider; see tracing. It leaves the engine open on stop: MySQL rolls back a transaction still open
 // when the process exits, so closing the pool adds no guarantee to running
 // work, only the risk of closing it under work still draining (database/sql:
 // "It is rare to Close a DB").
@@ -98,12 +101,20 @@ func NewMySQLDriver(
 	lifecycle fx.Lifecycle,
 	option Option,
 	logger *slog.Logger,
+	tracerProvider trace.TracerProvider,
 ) (*xorm.Engine, error) {
 	if err := option.Validate(); err != nil {
 		return nil, err
 	}
-	engine, err := xorm.NewEngine("mysql", option.DSN())
+	pool, err := otelsql.Open("mysql", option.DSN(), tracing(tracerProvider)...)
 	if err != nil {
+		return nil, oops.With("host", option.Host).
+			With("database", option.Database).
+			Wrap(err)
+	}
+	engine, err := xorm.NewEngineWithDB("mysql", option.DSN(), core.FromDB(pool))
+	if err != nil {
+		_ = pool.Close()
 		return nil, oops.With("host", option.Host).
 			With("database", option.Database).
 			Wrap(err)
