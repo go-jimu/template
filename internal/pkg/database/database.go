@@ -2,6 +2,13 @@
 // engine over a traced connection pool, the go-jimu transaction Manager over
 // it, and the column types of its tables.
 //
+// It is the service's one transactional database: a use case commits its
+// Aggregates, the outbox, the idempotency records and the inbox in one local
+// transaction, which one database alone gives. So the service uses the
+// go-jimu transaction adapters of MySQL alone, transaction/xorm and
+// transaction/mysql, and migrations/mysql holds its schema. A store with no
+// transaction adapter, such as an analytics database, may sit beside it.
+//
 // The schema is migrations/<db>/schema.sql with its reviewed patches, applied
 // by the migration step: every data object field maps a column of its table
 // there, each contrib store's table matches the store's Schema(), and xorm's
