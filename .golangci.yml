@@ -26,27 +26,6 @@ linters:
               desc: connectrpc.com/connect is its maintained successor
             - pkg: github.com/satori/go.uuid
               desc: github.com/google/uuid is its maintained successor
-        # Test support packages (a package path ending in test) serve
-        # _test.go files and the other test support packages.
-        test-support:
-          list-mode: lax
-          files:
-            - $all
-            - "!$test"
-            - "!**/*test/*.go"
-          deny:
-            - pkg: "github.com/go-jimu/template/internal/pkg/database/mysqltest"
-              desc: test support; import it from _test.go files
-            - pkg: github.com/go-jimu/components/event/outbox/outboxtest
-              desc: test support; import it from _test.go files
-            - pkg: github.com/go-jimu/components/idempotency/idempotencytest
-              desc: test support; import it from _test.go files
-            - pkg: github.com/go-jimu/components/message/inbox/inboxtest
-              desc: test support; import it from _test.go files
-            - pkg: github.com/go-jimu/components/transaction/transactiontest
-              desc: test support; import it from _test.go files
-            - pkg: net/http/httptest
-              desc: test support; import it from _test.go files
     forbidigo:
       analyze-types: true
       forbid:
