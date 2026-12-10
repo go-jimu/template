@@ -23,6 +23,19 @@
 // Times are TIMESTAMPTZ columns and time.Time fields; PostgreSQL keeps
 // microseconds, and a scanned time is in the local time zone.
 //
+// Every connection sets its session. The time zone is UTC, so SQL that casts
+// a TIMESTAMPTZ, such as created_at::date, computes UTC days on any server.
+// idle-in-transaction-timeout ends a session whose transaction waits that
+// long for its next statement, which frees its row locks and lets vacuum go
+// on. statement-timeout ends a statement that runs that long: ctx ends a
+// statement at the caller's deadline, and this is the backstop for a path
+// without one, so it stays above handler-timeout. lock_timeout stays unset:
+// a schema patch sets it for its own DDL. The three travel as startup
+// parameters, which override the defaults of the server, the database and the
+// role. A pooler in transaction mode, such as PgBouncer, refuses a startup
+// parameter it does not track: have it track the two timeouts, or have it
+// ignore them and set them with ALTER ROLE ... SET.
+//
 // The pool stays open on stop: PostgreSQL rolls back any transaction still
 // open when the process exits, so closing the pool would only wait on, or
 // close under, work still draining.
@@ -40,6 +53,7 @@ package database
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"net"
 	"net/url"
 	"slices"
@@ -68,6 +82,10 @@ type Option struct {
 	MinConns    int    `json:"min-conns" yaml:"min-conns" toml:"min-conns"`
 	MaxIdleTime string `json:"max-idle-time" yaml:"max-idle-time" toml:"max-idle-time"`
 	MaxLifetime string `json:"max-lifetime" yaml:"max-lifetime" toml:"max-lifetime"`
+	// IdleInTransactionTimeout and StatementTimeout are whole milliseconds; 0
+	// turns one off.
+	IdleInTransactionTimeout string `json:"idle-in-transaction-timeout" yaml:"idle-in-transaction-timeout" toml:"idle-in-transaction-timeout"`
+	StatementTimeout         string `json:"statement-timeout" yaml:"statement-timeout" toml:"statement-timeout"`
 }
 
 var sslModes = []string{"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
@@ -105,7 +123,27 @@ func (o Option) Validate() error {
 			With("value", o.MaxLifetime).
 			Wrap(err)
 	}
+	if _, err := sessionTimeout("idle-in-transaction-timeout", o.IdleInTransactionTimeout); err != nil {
+		return err
+	}
+	if _, err := sessionTimeout("statement-timeout", o.StatementTimeout); err != nil {
+		return err
+	}
 	return nil
+}
+
+// sessionTimeout returns value, a Go duration, as the milliseconds PostgreSQL
+// reads, refusing one that is negative or not whole milliseconds.
+func sessionTimeout(option, value string) (string, error) {
+	errs := oops.With("option", option).With("value", value)
+	timeout, err := time.ParseDuration(value)
+	if err != nil {
+		return "", errs.Wrap(err)
+	}
+	if timeout < 0 || timeout%time.Millisecond != 0 {
+		return "", errs.Errorf("postgresql %s must be whole milliseconds, 0 or more", option)
+	}
+	return strconv.FormatInt(timeout.Milliseconds(), 10), nil
 }
 
 // ConnString returns the option's connection URL, which escapes the user,
@@ -119,6 +157,23 @@ func (o Option) ConnString() string {
 		RawQuery: url.Values{"sslmode": {o.SSLMode}}.Encode(),
 	}
 	return u.String()
+}
+
+// sessionParams returns the runtime parameters every connection starts with.
+func (o Option) sessionParams() (map[string]string, error) {
+	idleInTransaction, err := sessionTimeout("idle-in-transaction-timeout", o.IdleInTransactionTimeout)
+	if err != nil {
+		return nil, err
+	}
+	statement, err := sessionTimeout("statement-timeout", o.StatementTimeout)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{
+		"timezone":                            "UTC",
+		"idle_in_transaction_session_timeout": idleInTransaction,
+		"statement_timeout":                   statement,
+	}, nil
 }
 
 // NewPool creates the shared connection pool, traced with tracerProvider, and
@@ -149,6 +204,11 @@ func NewPool(
 			With("value", option.MaxLifetime).
 			Wrap(err)
 	}
+	params, err := option.sessionParams()
+	if err != nil {
+		return nil, err
+	}
+	maps.Copy(config.ConnConfig.RuntimeParams, params)
 	config.MaxConns = int32(option.MaxConns)
 	config.MinConns = int32(option.MinConns)
 	config.MaxConnIdleTime = maxIdleTime

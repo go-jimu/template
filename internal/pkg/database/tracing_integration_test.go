@@ -45,6 +45,7 @@ func TestPostgreSQLTracesStatementsUnderCallerSpan(t *testing.T) {
 	pool, err := NewPool(lifecycle, Option{
 		Host: host, Port: int(port.Num()), User: user, Password: "jimu", Database: "jimu", SSLMode: "disable",
 		MaxConns: 2, MinConns: 0, MaxIdleTime: "1m", MaxLifetime: "1m",
+		IdleInTransactionTimeout: "30s", StatementTimeout: "30s",
 	}, slog.New(slog.DiscardHandler), provider)
 	if err != nil {
 		t.Fatal(err)

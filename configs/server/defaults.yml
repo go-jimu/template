@@ -79,6 +79,12 @@ postgresql:
   min-conns: 2
   max-idle-time: ${POSTGRESQL_MAX_IDLE_TIME:5m}
   max-lifetime: ${POSTGRESQL_MAX_LIFETIME:30m}
+  # PostgreSQL ends a session whose transaction waits this long for its next
+  # statement, and a statement that runs this long; 0 turns one off.
+  # statement-timeout is the backstop behind the caller's deadline, so it
+  # stays above every handler-timeout.
+  idle-in-transaction-timeout: ${POSTGRESQL_IDLE_IN_TRANSACTION_TIMEOUT:30s}
+  statement-timeout: ${POSTGRESQL_STATEMENT_TIMEOUT:30s}
 connect:
   # Serves every contract; the gateway's routes decide which leave the
   # deployment.

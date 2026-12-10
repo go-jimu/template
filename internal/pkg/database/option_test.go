@@ -12,6 +12,7 @@ func TestOptionValidate(t *testing.T) {
 		Host: "localhost", Port: 5432, User: "postgres", Database: "jimu", SSLMode: "prefer",
 		MaxConns: 12, MinConns: 2,
 		MaxIdleTime: "5m", MaxLifetime: "30m",
+		IdleInTransactionTimeout: "30s", StatementTimeout: "0",
 	}
 	if err := valid.Validate(); err != nil {
 		t.Fatal(err)
@@ -27,6 +28,19 @@ func TestOptionValidate(t *testing.T) {
 	invalid.SSLMode = "on"
 	if err := invalid.Validate(); err == nil {
 		t.Fatal("Validate() error = nil for an ssl-mode libpq does not know")
+	}
+
+	for _, timeout := range []string{"", "30", "-1s", "1500us"} {
+		invalid = valid
+		invalid.StatementTimeout = timeout
+		if err := invalid.Validate(); err == nil {
+			t.Fatalf("Validate() error = nil for statement-timeout %q", timeout)
+		}
+		invalid = valid
+		invalid.IdleInTransactionTimeout = timeout
+		if err := invalid.Validate(); err == nil {
+			t.Fatalf("Validate() error = nil for idle-in-transaction-timeout %q", timeout)
+		}
 	}
 }
 
