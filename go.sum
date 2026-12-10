@@ -73,8 +73,8 @@ github.com/go-jimu/contrib/task/asynq v1.0.0 h1:WLqRV13OeBDS4xL07LAIIQIUtsDMZhsV
 github.com/go-jimu/contrib/task/asynq v1.0.0/go.mod h1:e8yrebz3+tW9H2Ex1b4tNI4Lu6cd8lmYRLza4XqwXwo=
 github.com/go-jimu/contrib/transaction/pgx v1.0.0 h1:JFaHlVqx3m9nzZ/VGYznxZrGq8SLDUPMVjpADDouf+U=
 github.com/go-jimu/contrib/transaction/pgx v1.0.0/go.mod h1:EOCZQ1wAoIfRf5tMadTSky4lVpARHJxGdJamhIFLPiU=
-github.com/go-jimu/jimu v0.3.6 h1:Q8kAUNvzyMjkdqHs+mGAXOpjgppZBkSaRouCPtu9U6k=
-github.com/go-jimu/jimu v0.3.6/go.mod h1:L/Qb183YHn6jSeyV3A5PXg9w5mhUSP54deuHZMVM+Cs=
+github.com/go-jimu/jimu v0.3.7 h1:Uc629+5J4lsGqzsJrTWAmcDttq3cBf+nisCQiEN5MCY=
+github.com/go-jimu/jimu v0.3.7/go.mod h1:L/Qb183YHn6jSeyV3A5PXg9w5mhUSP54deuHZMVM+Cs=
 github.com/go-logr/logr v1.2.2/go.mod h1:jdQByPbusPIv2/zmleS9BjJVeZ6kBagPoEUsqbVz/1A=
 github.com/go-logr/logr v1.4.4 h1:tG4xh9yMsRCAiodLVTxyrkzSZ9+o0L1Kg/+cPVcbP/8=
 github.com/go-logr/logr v1.4.4/go.mod h1:9T104GzyrTigFIr8wt5mBrctHMim0Nb2HLGrmQ40KvY=
