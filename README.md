@@ -4,6 +4,12 @@ An executable reference for a small Domain-Driven Design service in Go, on
 [go-jimu components](https://github.com/go-jimu/components), Uber Fx,
 ConnectRPC, xorm, MySQL, Kafka, and asynq on Redis.
 
+This branch, `master`, is the MySQL variant; `postgresql` is the PostgreSQL
+variant on pgx. The two differ only in the files bound to the database:
+`internal/pkg/database`, the store wiring in `internal/pkg`, each context's
+`infrastructure`, `migrations`, and the configuration. A change to any other
+file lands on one branch and is cherry-picked to the other.
+
 Package docs (`go doc ./...`) state each package's contract. This README holds
 what code cannot: how to run and change it, the domain model, and the design
 decisions. Surface any contradiction between code and those two sections.

@@ -4,6 +4,7 @@ on:
     branches:
     - main
     - master
+    - postgresql
   pull_request:
 
 permissions:
@@ -15,22 +16,21 @@ concurrency:
 
 # ci.yml comes from jimu's skeleton; this workflow is the template's own.
 jobs:
-  jimu:
+  # master and postgresql are the two variants of the template; see
+  # scripts/variants.sh. Until both branches exist there is nothing to compare.
+  variants:
     runs-on: ubuntu-latest
     steps:
-      # contract/breaking compares local contracts with the merge-base, so it
-      # needs the history.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-go@v7
-        with:
-          go-version: 1.26.x
-      - name: Install buf
-        run: make tools
-      # Experimental rules only warn; the template has no findings.
-      - name: Lint
+      - name: Variants differ only in the files bound to the database
+        env:
+          BRANCH: ${{ github.base_ref || github.ref_name }}
         run: |
-          go tool jimu lint --json ./... >"$RUNNER_TEMP/lint.json" || [ $? -eq 1 ]
-          jq -r '.diagnostics[]? | "\(.file):\(.line):\(.column): \(.rule) [\(.severity)]: \(.message)"' "$RUNNER_TEMP/lint.json"
-          jq -e '.errors + .warnings == 0' "$RUNNER_TEMP/lint.json" >/dev/null
+          if [ "$BRANCH" = postgresql ]; then other=origin/master; else other=origin/postgresql; fi
+          if ! git rev-parse --verify --quiet "$other" >/dev/null; then
+            echo "$other does not exist; nothing to compare"
+            exit 0
+          fi
+          scripts/variants.sh "$other"
