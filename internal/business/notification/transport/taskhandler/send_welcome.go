@@ -11,6 +11,7 @@ import (
 	notificationtaskv1 "github.com/go-jimu/template/gen/notification/task/v1"
 	"github.com/go-jimu/template/internal/business/notification/application"
 	"github.com/go-jimu/template/internal/business/notification/domain"
+	"github.com/google/uuid"
 	"github.com/samber/oops"
 )
 
@@ -24,18 +25,19 @@ func NewSendWelcomeHandler(application *application.Application) *SendWelcomeHan
 	return &SendWelcomeHandler{application: application}
 }
 
-// Handle delivers the notification, wrapping task.ErrPermanent around a missing
-// or unknown ID so the worker archives the task instead of retrying.
+// Handle delivers the notification, wrapping task.ErrPermanent around an ID
+// that is not a UUID or names no notification, so the worker archives the task
+// instead of retrying.
 func (h *SendWelcomeHandler) Handle(
 	ctx context.Context,
 	_ task.Task,
 	payload *notificationtaskv1.SendWelcomeNotificationTaskV1,
 ) error {
-	id := payload.GetNotificationId()
-	if id == "" {
-		return oops.Wrapf(task.ErrPermanent, "send welcome task has no notification_id")
+	id, err := uuid.Parse(payload.GetNotificationId())
+	if err != nil {
+		return oops.Wrapf(task.ErrPermanent, "send welcome task's notification_id is not a UUID: %w", err)
 	}
-	err := h.application.SendWelcomeNotification(ctx, application.SendWelcomeNotification{NotificationID: id})
+	err = h.application.SendWelcomeNotification(ctx, application.SendWelcomeNotification{NotificationID: id.String()})
 	if errors.Is(err, domain.ErrNotificationNotFound) {
 		err = fmt.Errorf("%w: %w", task.ErrPermanent, err)
 	}

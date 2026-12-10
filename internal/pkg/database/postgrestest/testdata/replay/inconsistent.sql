@@ -1,6 +1,6 @@
 -- schema.sql that widened email without a patch saying so.
 CREATE TABLE account (
-  id    TEXT COLLATE "C" NOT NULL PRIMARY KEY CHECK (char_length(id) <= 36),
+  id    UUID NOT NULL PRIMARY KEY,
   email TEXT NOT NULL DEFAULT '' CHECK (char_length(email) <= 64)
 );
 COMMENT ON TABLE account IS 'Account';

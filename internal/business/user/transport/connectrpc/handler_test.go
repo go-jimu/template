@@ -2,6 +2,7 @@ package connectrpc_test
 
 import (
 	"context"
+	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -21,9 +22,11 @@ type queryRepositoryStub struct {
 	err    error
 	page   query.UserPage
 	filter query.ListFilter
+	userID string
 }
 
-func (r *queryRepositoryStub) Get(context.Context, string) (query.User, error) {
+func (r *queryRepositoryStub) Get(_ context.Context, userID string) (query.User, error) {
+	r.userID = userID
 	return r.user, r.err
 }
 
@@ -57,10 +60,38 @@ func TestGetMapsNotFoundToConnectCode(t *testing.T) {
 
 	_, err := client.Get(
 		context.Background(),
-		&userv1.GetRequest{Id: "missing-user"},
+		&userv1.GetRequest{Id: "0197e113-98c8-7c96-a6cd-1d1fc868825a"},
 	)
 	if connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatalf("Connect code = %s, want %s (error: %v)", connect.CodeOf(err), connect.CodeNotFound, err)
+	}
+}
+
+// An id that is not a UUID is rejected before the read, and one UUID in another spelling reaches it in canonical form.
+func TestUserIDIsAUUID(t *testing.T) {
+	repository := &queryRepositoryStub{}
+	client, closeServer := newUserClient(t, repository)
+	defer closeServer()
+
+	for _, id := range []string{"", "user-1", "0197e113-98c8-7c96-a6cd-1d1fc868825"} {
+		_, err := client.Get(context.Background(), &userv1.GetRequest{Id: id})
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("Get(%q) code = %s, want %s", id, connect.CodeOf(err), connect.CodeInvalidArgument)
+		}
+		_, err = client.ChangePassword(context.Background(), &userv1.ChangePasswordRequest{Id: id})
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("ChangePassword(%q) code = %s, want %s", id, connect.CodeOf(err), connect.CodeInvalidArgument)
+		}
+	}
+	if repository.userID != "" {
+		t.Fatalf("the read ran with %q", repository.userID)
+	}
+
+	if _, err := client.Get(context.Background(), &userv1.GetRequest{Id: "0197E113-98C8-7C96-A6CD-1D1FC868825A"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "0197e113-98c8-7c96-a6cd-1d1fc868825a"; repository.userID != want {
+		t.Fatalf("the read ran with %q, want %q", repository.userID, want)
 	}
 }
 
@@ -90,9 +121,11 @@ func TestListRejectsMalformedPageToken(t *testing.T) {
 	client, closeServer := newUserClient(t, &queryRepositoryStub{})
 	defer closeServer()
 
-	_, err := client.List(context.Background(), &userv1.ListRequest{PageToken: "%%%"})
-	if connect.CodeOf(err) != connect.CodeInvalidArgument {
-		t.Fatalf("Connect code = %s, want %s", connect.CodeOf(err), connect.CodeInvalidArgument)
+	for _, token := range []string{"%%%", base64.RawURLEncoding.EncodeToString([]byte("user-1"))} {
+		_, err := client.List(context.Background(), &userv1.ListRequest{PageToken: token})
+		if connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Fatalf("List(%q) code = %s, want %s", token, connect.CodeOf(err), connect.CodeInvalidArgument)
+		}
 	}
 }
 

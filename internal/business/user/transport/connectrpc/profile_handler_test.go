@@ -92,9 +92,10 @@ func TestGetProfileErrors(t *testing.T) {
 		wantCode    connect.Code
 		wantMessage string
 	}{
-		{"missing id", "", nil, connect.CodeInvalidArgument, "id is required"},
-		{"unknown user", "missing-user", domain.ErrUserNotFound, connect.CodeNotFound, "user not found"},
-		{"server fault", "user-1", errors.New("database password rejected"), connect.CodeInternal, "internal server error"},
+		{"missing id", "", nil, connect.CodeInvalidArgument, "id must be a UUID"},
+		{"malformed id", "user-1", nil, connect.CodeInvalidArgument, "id must be a UUID"},
+		{"unknown user", "0197e113-98c8-7c96-a6cd-1d1fc868825a", domain.ErrUserNotFound, connect.CodeNotFound, "user not found"},
+		{"server fault", "0197e113-98c8-7c96-a6cd-1d1fc868825a", errors.New("database password rejected"), connect.CodeInternal, "internal server error"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

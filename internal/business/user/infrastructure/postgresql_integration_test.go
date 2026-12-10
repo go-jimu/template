@@ -72,7 +72,7 @@ func TestPostgreSQL(t *testing.T) {
 		if err = repository.Save(ctx, stale); !errors.Is(err, domain.ErrConcurrentModification) {
 			t.Fatalf("stale Save() error = %v, want %v", err, domain.ErrConcurrentModification)
 		}
-		if _, err = repository.Get(ctx, "missing"); !errors.Is(err, domain.ErrUserNotFound) {
+		if _, err = repository.Get(ctx, "0197e113-98c8-7c96-a6cd-1d1fc868825a"); !errors.Is(err, domain.ErrUserNotFound) {
 			t.Fatalf("Get(missing) error = %v, want %v", err, domain.ErrUserNotFound)
 		}
 	})
@@ -165,7 +165,7 @@ func TestPostgreSQL(t *testing.T) {
 		}
 		for statement, index := range map[string]string{
 			"SELECT id, name, email FROM user_account " +
-				"WHERE deleted_at IS NULL AND id < 'ffffffff' ORDER BY id DESC LIMIT 21": "user_account_active_idx",
+				"WHERE deleted_at IS NULL AND id < 'ffffffff-ffff-7fff-bfff-ffffffffffff' ORDER BY id DESC LIMIT 21": "user_account_active_idx",
 			"SELECT id, name, email FROM user_account " +
 				"WHERE deleted_at IS NULL AND name LIKE 'Page%' ESCAPE '!' ORDER BY id DESC LIMIT 21": "user_account_active_",
 		} {
