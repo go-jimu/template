@@ -13,7 +13,7 @@ import (
 )
 
 // Module composes the runtime modules every service has (telemetry, the
-// ConnectRPC server, MySQL with its Transactor, and the Domain Event
+// ConnectRPC server, the database with its Transactor, and the Domain Event
 // dispatchers) and runs the event bus and the server in Lifecycle.
 var Module = fx.Module(
 	"internal.pkg",

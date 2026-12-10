@@ -17,7 +17,7 @@ test:
 # integration runs only the tests behind the integration build tag: the Test
 # functions declared in files that start with //go:build integration, so
 # make test covers the rest. Give them names no unit test uses. They start
-# MySQL with testcontainers, so they need Docker. The schema check replays
+# the database with testcontainers, so they need Docker. The schema check replays
 # the patches added since the merge-base with SCHEMA_BASE (origin/HEAD by
 # default).
 INTEGRATION_TESTS = $(shell grep -rl --include='*_test.go' '^//go:build integration' . | xargs sed -n 's/^func \(Test[A-Za-z0-9_]*\).*/\1/p' | sort -u | paste -sd'|' -)
