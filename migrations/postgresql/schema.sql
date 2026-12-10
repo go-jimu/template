@@ -6,7 +6,11 @@
 --
 -- Text is TEXT with a CHECK on char_length, identifiers COLLATE "C" so they
 -- compare and sort byte for byte, and time TIMESTAMPTZ. Text without a
--- collation takes the database's, which compares case-sensitively.
+-- collation takes the database's, which compares case-sensitively. A UUID,
+-- such as an Aggregate's ID, is uuid: 16 bytes that compare byte for byte, so
+-- a UUIDv7 key sorts in creation order. A patch that alters a table sets
+-- lock_timeout before its DDL, so a statement that waits for its lock gives up
+-- instead of blocking every later query on the table.
 
 -- Owner: outbox
 -- Outbox records, one per transaction and must-run handler. Mirrors
@@ -67,7 +71,7 @@ CREATE INDEX inbox_records_processed_idx ON inbox_records (processed_at);
 -- indexes hold active Users only and serve name-prefix lookups and the
 -- newest-first keyset page.
 CREATE TABLE user_account (
-  id         TEXT COLLATE "C" NOT NULL PRIMARY KEY CHECK (char_length(id) <= 36),
+  id         UUID         NOT NULL PRIMARY KEY,
   name       TEXT         NOT NULL CHECK (char_length(name) <= 24),
   password   TEXT COLLATE "C" NOT NULL CHECK (char_length(password) <= 128),
   email      TEXT         NOT NULL CHECK (char_length(email) <= 48),
@@ -103,7 +107,7 @@ COMMENT ON COLUMN user_registration_daily.registrations IS 'Users created on the
 -- Owner: notification
 -- The WelcomeNotification Aggregate.
 CREATE TABLE welcome_notification (
-  id                TEXT COLLATE "C" NOT NULL PRIMARY KEY CHECK (char_length(id) <= 36),
+  id                UUID         NOT NULL PRIMARY KEY,
   recipient_address TEXT         NOT NULL CHECK (char_length(recipient_address) <= 254),
   recipient_name    TEXT         NOT NULL CHECK (char_length(recipient_name) <= 64),
   reference         TEXT COLLATE "C" NOT NULL CHECK (char_length(reference) <= 191),

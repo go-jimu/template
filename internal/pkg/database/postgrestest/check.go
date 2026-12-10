@@ -85,7 +85,7 @@ var physicalChecks = []physicalCheck{
 		 AND a.attnum > 0 AND NOT a.attisdropped
 		 AND (t.typname IN ('float4', 'float8', 'money', 'timestamp', 'timetz', 'bpchar', 'varchar') OR t.typtype = 'e')
 		 ORDER BY c.relname, a.attnum`,
-		"column %s.%s is %s; columns hold NUMERIC or integers for numbers, a SMALLINT code or TEXT for a choice, TIMESTAMPTZ or DATE for time, and TEXT with a CHECK on char_length for text: change its type",
+		"column %s.%s is %s; columns hold NUMERIC or integers for numbers, a SMALLINT code or TEXT for a choice, TIMESTAMPTZ or DATE for time, UUID for a UUID, and TEXT with a CHECK on char_length for text: change its type",
 	},
 	{
 		`SELECT c.relname, a.attname

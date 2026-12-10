@@ -96,7 +96,7 @@ func TestPostgreSQLWelcomeNotification(t *testing.T) {
 	if err = repository.Save(ctx, stale); !errors.Is(err, domain.ErrConcurrentModification) {
 		t.Fatalf("stale Save() = %v, want %v", err, domain.ErrConcurrentModification)
 	}
-	if _, err = repository.Get(ctx, "missing"); !errors.Is(err, domain.ErrNotificationNotFound) {
+	if _, err = repository.Get(ctx, "0197e113-98c8-7c96-a6cd-1d1fc868825a"); !errors.Is(err, domain.ErrNotificationNotFound) {
 		t.Fatalf("Get(missing) = %v, want %v", err, domain.ErrNotificationNotFound)
 	}
 }
