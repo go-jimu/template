@@ -6,20 +6,20 @@ import (
 	"context"
 	"testing"
 
-	idempotencyxorm "github.com/go-jimu/contrib/idempotency/xorm"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
-	"github.com/go-jimu/template/internal/pkg/database/mysqltest"
+	idempotencypgx "github.com/go-jimu/contrib/idempotency/pgx"
+	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
+	"github.com/go-jimu/template/internal/pkg/database/postgrestest"
 )
 
 // schema.sql builds idempotency_records as the contrib Store's own Schema does.
-func TestMySQLIdempotencySchemaMatchesStore(t *testing.T) {
-	engine := mysqltest.NewEngine(t)
-	db, err := jimuxorm.New(engine)
+func TestPostgreSQLIdempotencySchemaMatchesStore(t *testing.T) {
+	pool := postgrestest.NewPool(t)
+	db, err := jimupgx.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const probe = "idempotency_records_schema_probe"
-	store, err := idempotencyxorm.New(db, idempotencyxorm.WithTable(probe))
+	store, err := idempotencypgx.New(db, idempotencypgx.WithTable(probe))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,8 +27,8 @@ func TestMySQLIdempotencySchemaMatchesStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, want := mysqltest.DescribeTable(t, engine, idempotencyxorm.DefaultTable), mysqltest.DescribeTable(t, engine, probe)
+	got, want := postgrestest.DescribeTable(t, pool, idempotencypgx.DefaultTable), postgrestest.DescribeTable(t, pool, probe)
 	if got != want {
-		t.Fatalf("schema.sql %s:\n%s\nStore.Schema:\n%s", idempotencyxorm.DefaultTable, got, want)
+		t.Fatalf("schema.sql %s:\n%s\nStore.Schema:\n%s", idempotencypgx.DefaultTable, got, want)
 	}
 }

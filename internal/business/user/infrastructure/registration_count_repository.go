@@ -4,19 +4,19 @@ import (
 	"context"
 	"time"
 
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
 	"github.com/go-jimu/template/internal/business/user/application/eventhandler"
 	"github.com/samber/oops"
 )
 
 type registrationCountRepository struct {
-	db *jimuxorm.DB
+	db *jimupgx.DB
 }
 
 var _ eventhandler.RegistrationCountRepository = (*registrationCountRepository)(nil)
 
 // NewRegistrationCountRepository returns the writer of the user_registration_daily read model.
-func NewRegistrationCountRepository(db *jimuxorm.DB) eventhandler.RegistrationCountRepository {
+func NewRegistrationCountRepository(db *jimupgx.DB) eventhandler.RegistrationCountRepository {
 	return &registrationCountRepository{db: db}
 }
 
@@ -27,10 +27,10 @@ func (r *registrationCountRepository) Add(ctx context.Context, day time.Time) er
 	if err != nil {
 		return errs.Wrap(err)
 	}
-	if _, err = session.Exec(
-		"INSERT INTO user_registration_daily (day, registrations) VALUES (?, 1) "+
-			"ON DUPLICATE KEY UPDATE registrations = registrations + 1",
-		day.Format(time.DateOnly),
+	if _, err = session.Exec(ctx,
+		`INSERT INTO user_registration_daily (day, registrations) VALUES ($1, 1)
+		 ON CONFLICT (day) DO UPDATE SET registrations = user_registration_daily.registrations + 1`,
+		day,
 	); err != nil {
 		return errs.Wrap(err)
 	}

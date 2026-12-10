@@ -67,16 +67,18 @@ task:
   # How long shutdown waits for running tasks; one still running returns to
   # its queue and runs again.
   shutdown-timeout: 8s
-mysql:
-  host: ${MYSQL_HOST:localhost}
-  port: ${MYSQL_PORT:3306}
-  user: ${MYSQL_USER:root}
-  password: ${MYSQL_PASSWORD:jimu}
-  database: ${MYSQL_DATABASE:jimu}
-  max-open-conns: 12
-  max-idle-conns: 12
-  max-idle-time: ${MYSQL_MAX_IDLE_TIME:5m}
-  max-lifetime: ${MYSQL_MAX_LIFETIME:30m}
+postgresql:
+  host: ${POSTGRESQL_HOST:localhost}
+  port: ${POSTGRESQL_PORT:5432}
+  user: ${POSTGRESQL_USER:postgres}
+  password: ${POSTGRESQL_PASSWORD:jimu}
+  database: ${POSTGRESQL_DATABASE:jimu}
+  # libpq's sslmode; verify-full checks the server's certificate and name.
+  ssl-mode: ${POSTGRESQL_SSL_MODE:prefer}
+  max-conns: 12
+  min-conns: 2
+  max-idle-time: ${POSTGRESQL_MAX_IDLE_TIME:5m}
+  max-lifetime: ${POSTGRESQL_MAX_LIFETIME:30m}
 connect:
   # Serves every contract; the gateway's routes decide which leave the
   # deployment.

@@ -1,4 +1,4 @@
-// Package infrastructure implements the Notification ports: the MySQL
+// Package infrastructure implements the Notification ports: the PostgreSQL
 // Repository, which converts Data Objects explicitly and locks optimistically
 // on version, and the stand-in welcome delivery.
 package infrastructure
@@ -6,23 +6,24 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
 	"github.com/go-jimu/template/internal/business/notification/domain"
-	"github.com/go-jimu/template/internal/pkg/database"
+	"github.com/jackc/pgx/v5"
 	"github.com/samber/oops"
 )
 
 type notificationRepository struct {
-	db *jimuxorm.DB
+	db *jimupgx.DB
 }
 
 var _ domain.Repository = (*notificationRepository)(nil)
 
-// NewNotificationRepository creates the MySQL domain.Repository, which joins
-// the caller's transaction when there is one.
-func NewNotificationRepository(db *jimuxorm.DB) domain.Repository {
+// NewNotificationRepository creates the PostgreSQL domain.Repository, which
+// joins the caller's transaction when there is one.
+func NewNotificationRepository(db *jimupgx.DB) domain.Repository {
 	return &notificationRepository{db: db}
 }
 
@@ -33,16 +34,20 @@ func (r *notificationRepository) Get(ctx context.Context, id string) (*domain.We
 	if err != nil {
 		return nil, errs.Wrap(err)
 	}
-	data := new(welcomeNotificationDO)
-	found, err := session.
-		Cols("id", "recipient_address", "recipient_name", "reference", "status", "version", "created_at", "updated_at").
-		Where("id = ?", id).
-		Get(data)
+	rows, err := session.Query(ctx,
+		`SELECT id, recipient_address, recipient_name, reference, status, version, created_at, updated_at
+		 FROM welcome_notification WHERE id = $1`,
+		id,
+	)
 	if err != nil {
 		return nil, errs.Wrap(err)
 	}
-	if !found {
+	data, err := pgx.CollectExactlyOneRow(rows, pgx.RowToAddrOfStructByName[welcomeNotificationDO])
+	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errs.Wrap(domain.ErrNotificationNotFound)
+	}
+	if err != nil {
+		return nil, errs.Wrap(err)
 	}
 	return notificationFromDO(data)
 }
@@ -59,32 +64,39 @@ func (r *notificationRepository) Save(ctx context.Context, notification *domain.
 		return errs.Wrap(err)
 	}
 	data := notificationToDO(notification)
-	now := database.NewTimestamp(time.Now().UTC())
+	now := time.Now().UTC()
 
 	if notification.Version == 0 {
 		data.Version = 1
 		data.CreatedAt = now
 		data.UpdatedAt = now
-		affected, err := session.Insert(data)
+		inserted, err := session.Exec(ctx,
+			`INSERT INTO welcome_notification
+			   (id, recipient_address, recipient_name, reference, status, version, created_at, updated_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			data.ID, data.RecipientAddress, data.RecipientName, data.Reference,
+			data.Status, data.Version, data.CreatedAt, data.UpdatedAt,
+		)
 		if err != nil {
 			return errs.Wrap(err)
 		}
-		if affected != 1 {
+		if inserted.RowsAffected() != 1 {
 			return errs.Wrap(sql.ErrNoRows)
 		}
 		return nil
 	}
 
 	data.UpdatedAt = now
-	affected, err := session.
-		Cols("status", "updated_at").
-		Incr("version").
-		Where("id = ? AND version = ?", notification.ID, notification.Version).
-		Update(data)
+	updated, err := session.Exec(ctx,
+		`UPDATE welcome_notification
+		 SET status = $1, updated_at = $2, version = version + 1
+		 WHERE id = $3 AND version = $4`,
+		data.Status, data.UpdatedAt, notification.ID, notification.Version,
+	)
 	if err != nil {
 		return errs.Wrap(err)
 	}
-	if affected != 1 {
+	if updated.RowsAffected() != 1 {
 		return errs.Wrap(domain.ErrConcurrentModification)
 	}
 	return nil

@@ -7,8 +7,8 @@ import (
 	"github.com/go-jimu/components/message/inbox"
 	"github.com/go-jimu/components/observe"
 	"github.com/go-jimu/components/transaction"
-	inboxxorm "github.com/go-jimu/contrib/message/inbox/xorm"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	inboxpgx "github.com/go-jimu/contrib/message/inbox/pgx"
+	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
 	"github.com/samber/oops"
 )
 
@@ -47,7 +47,7 @@ func (c InboxConfig) parse() (retention, purgeInterval time.Duration, err error)
 // message in a use case's own transaction.
 func NewInbox(
 	config InboxConfig,
-	db *jimuxorm.DB,
+	db *jimupgx.DB,
 	transactor transaction.Transactor,
 	logger *slog.Logger,
 	observer observe.Observer,
@@ -56,7 +56,7 @@ func NewInbox(
 	if err != nil {
 		return nil, err
 	}
-	store, err := inboxxorm.New(db)
+	store, err := inboxpgx.New(db)
 	if err != nil {
 		return nil, err
 	}

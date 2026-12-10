@@ -1,6 +1,6 @@
 //go:build integration
 
-package mysqltest_test
+package postgrestest_test
 
 import (
 	"cmp"
@@ -10,20 +10,20 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/go-jimu/template/internal/pkg/database/mysqltest"
+	"github.com/go-jimu/template/internal/pkg/database/postgrestest"
 )
 
 // migrations is the directory of the database the schema checks cover.
-const migrations = "../../../../migrations/mysql"
+const migrations = "../../../../migrations/postgresql"
 
 // schema.sql equals the schema at the merge-base with SCHEMA_BASE (origin/HEAD by default, skipped without one) plus the patches added since, and keeps the physical conventions that the fixtures break.
-func TestMySQLSchema(t *testing.T) {
-	server := mysqltest.NewServer(t)
+func TestPostgreSQLSchema(t *testing.T) {
+	server := postgrestest.NewServer(t)
 
 	t.Run("patches since the merge-base build schema.sql", func(t *testing.T) {
 		base := cmp.Or(os.Getenv("SCHEMA_BASE"), "origin/HEAD")
-		change, err := mysqltest.ChangeSince(t.Context(), migrations, base)
-		if errors.Is(err, mysqltest.ErrNoMergeBase) {
+		change, err := postgrestest.ChangeSince(t.Context(), migrations, base)
+		if errors.Is(err, postgrestest.ErrNoMergeBase) {
 			t.Skipf("%v; set SCHEMA_BASE to the branch this change merges into, such as origin/main, with its history fetched", err)
 		}
 		if err != nil {
@@ -41,9 +41,9 @@ func TestMySQLSchema(t *testing.T) {
 	})
 
 	t.Run("a patch that schema.sql does not match fails the replay", func(t *testing.T) {
-		change := mysqltest.Change{
+		change := postgrestest.Change{
 			Base:    read(t, "testdata", "replay", "base.sql"),
-			Patches: []mysqltest.Patch{{Name: "add_email.sql", SQL: read(t, "testdata", "replay", "add_email.sql")}},
+			Patches: []postgrestest.Patch{{Name: "add_email.sql", SQL: read(t, "testdata", "replay", "add_email.sql")}},
 		}
 		change.Current = read(t, "testdata", "replay", "consistent.sql")
 		if diffs := server.Diff(t, change); len(diffs) != 0 {
@@ -59,18 +59,18 @@ func TestMySQLSchema(t *testing.T) {
 	t.Run("a schema outside the physical conventions fails", func(t *testing.T) {
 		violations := strings.Join(server.Violations(t, read(t, "testdata", "violations.sql")), "\n")
 		for _, want := range []string{
-			"table legacy uses engine MyISAM",
-			"table legacy uses collation latin1_swedish_ci",
-			"column payment.nickname uses collation latin1_swedish_ci",
-			"column payment.amount is float",
-			"column payment.state is enum",
-			"column payment.paid_at is datetime",
+			"table legacy is not logged",
+			"column payment.nickname is character varying",
+			"column payment.amount is double precision",
+			"column payment.state is payment_state",
+			"column payment.paid_at is timestamp without time zone",
+			"column payment.serial_no takes its default from a sequence",
 			"index payment.idx_wide covers 6 columns",
 			"table payment declares foreign key fk_payment_account",
 			"trigger payment_touch on payment",
 			"view payment_total",
+			"FUNCTION payment_touch_row",
 			"PROCEDURE payment_purge",
-			"event payment_expire",
 		} {
 			if !strings.Contains(violations, want) {
 				t.Errorf("violations lack %q:\n%s", want, violations)

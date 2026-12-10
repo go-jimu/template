@@ -2,7 +2,13 @@
 
 An executable reference for a small Domain-Driven Design service in Go, on
 [go-jimu components](https://github.com/go-jimu/components), Uber Fx,
-ConnectRPC, xorm, MySQL, Kafka, and asynq on Redis.
+ConnectRPC, pgx, PostgreSQL, Kafka, and asynq on Redis.
+
+This branch, `postgresql`, is the PostgreSQL variant; `master` is the MySQL
+variant on xorm. The two differ only in the files bound to the database:
+`internal/pkg/database`, the store wiring in `internal/pkg`, each context's
+`infrastructure`, `migrations`, and the configuration. A change to any other
+file lands on one branch and is cherry-picked to the other.
 
 Package docs (`go doc ./...`) state each package's contract. This README holds
 what code cannot: how to run and change it, the domain model, and the design
@@ -10,13 +16,13 @@ decisions. Surface any contradiction between code and those two sections.
 
 ## Getting started
 
-Requirements: Go 1.26+, MySQL 8+, Kafka, Redis, Make; Docker for `make
+Requirements: Go 1.26+, PostgreSQL 14+, Kafka, Redis, Make; Docker for `make
 integration`.
 
 ~~~bash
-mysql -u root -p jimu < migrations/mysql/schema.sql   # create the schema
-make server                                          # run from the repository root
-go run ./cmd/client                                  # call the example client
+psql -U postgres -d jimu -f migrations/postgresql/schema.sql   # create the schema
+make server                                                    # run from the repository root
+go run ./cmd/client                                            # call the example client
 ~~~
 
 Kafka needs one topic per published message kind, such as
@@ -29,13 +35,16 @@ Kafka needs one topic per published message kind, such as
    business meaning or a design choice changes.
 3. Place code by "Conventions" and register it in its context's Fx module.
 4. Done when `make verify` passes with no lint warnings either, plus `make
-   integration` when SQL, the schema, or a repository changed.
+   integration` when SQL, the schema, or a repository changed. On this
+   branch, run it as `SCHEMA_BASE=origin/postgresql make integration`, so the
+   schema check replays patches onto this branch's schema, not `master`'s.
 
 The infrastructure (`cmd/server/main.go` and `main_test.go`, `internal/pkg`,
-`configs`, `migrations/mysql/schema.sql` up to the first context's table, the
-Makefile, `.gitignore`, and `.github/workflows/ci.yml`) has the shape `go tool
-jimu new` generates with every capability. The template leads: change it here,
-then open a go-jimu/jimu issue so the skeleton follows.
+`configs`, `migrations/postgresql/schema.sql` up to the first context's
+table, the Makefile, `.gitignore`, and `.github/workflows/ci.yml`) has the
+shape `go tool jimu new --database postgresql` generates with every
+capability. The template leads: change it here, then open a go-jimu/jimu
+issue so the skeleton follows.
 `scripts/regenerate.sh <jimu version>` takes in a jimu release; it overwrites
 these files, so review its diff and keep what the skeleton has not caught up
 with. The script says which hand-written lines it carries over.

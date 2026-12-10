@@ -11,11 +11,11 @@ import (
 
 	"github.com/go-jimu/components/event"
 	"github.com/go-jimu/components/observe"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
 	"github.com/go-jimu/template/internal/business/notification/application"
 	"github.com/go-jimu/template/internal/business/notification/domain"
 	"github.com/go-jimu/template/internal/pkg/database"
-	"github.com/go-jimu/template/internal/pkg/database/mysqltest"
+	"github.com/go-jimu/template/internal/pkg/database/postgrestest"
 	"github.com/go-jimu/template/internal/pkg/messagebus"
 )
 
@@ -32,11 +32,11 @@ func (d *recordingDispatcher) DispatchAll(_ context.Context, events []event.Even
 
 func (*recordingDispatcher) Close(context.Context) error { return nil }
 
-// On MySQL, a redelivered message requests one notification, delivery records
+// On PostgreSQL, a redelivered message requests one notification, delivery records
 // it as sent, and a stale save is refused.
-func TestMySQLWelcomeNotification(t *testing.T) {
-	engine := mysqltest.NewEngine(t)
-	db, err := jimuxorm.New(engine)
+func TestPostgreSQLWelcomeNotification(t *testing.T) {
+	pool := postgrestest.NewPool(t)
+	db, err := jimupgx.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,10 +62,10 @@ func TestMySQLWelcomeNotification(t *testing.T) {
 		}
 	}
 	var notifications, inboxRecords int
-	if _, err = engine.SQL("SELECT COUNT(*) FROM welcome_notification").Get(&notifications); err != nil {
+	if err = pool.QueryRow(ctx, "SELECT COUNT(*) FROM welcome_notification").Scan(&notifications); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = engine.SQL("SELECT COUNT(*) FROM inbox_records WHERE message_id = ?", request.Reference).Get(&inboxRecords); err != nil {
+	if err = pool.QueryRow(ctx, "SELECT COUNT(*) FROM inbox_records WHERE message_id = $1", request.Reference).Scan(&inboxRecords); err != nil {
 		t.Fatal(err)
 	}
 	if notifications != 1 || inboxRecords != 1 || len(dispatcher.events) != 1 {

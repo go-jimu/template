@@ -9,20 +9,21 @@ import (
 	"testing"
 
 	"github.com/testcontainers/testcontainers-go"
-	"github.com/testcontainers/testcontainers-go/modules/mysql"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.uber.org/fx/fxtest"
 )
 
-// Statements join the caller's span with their SQL text and no argument values,
-// without declined-attempt spans, and record nothing without a caller span.
-func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
+// Statements join the caller's span with their SQL text and no argument values
+// or user name, and record nothing without a caller span.
+func TestPostgreSQLTracesStatementsUnderCallerSpan(t *testing.T) {
 	ctx := context.Background()
-	container, err := mysql.Run(ctx, "mysql:8.4",
-		mysql.WithDatabase("jimu"),
-		mysql.WithUsername("jimu"),
-		mysql.WithPassword("jimu"),
+	container, err := postgres.Run(ctx, "postgres:18-alpine",
+		postgres.WithDatabase("jimu"),
+		postgres.WithUsername("jimu-tracing-user"),
+		postgres.WithPassword("jimu"),
+		postgres.BasicWaitStrategies(),
 	)
 	testcontainers.CleanupContainer(t, container)
 	if err != nil {
@@ -32,7 +33,7 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	port, err := container.MappedPort(ctx, "3306/tcp")
+	port, err := container.MappedPort(ctx, "5432/tcp")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,18 +41,20 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 	lifecycle := fxtest.NewLifecycle(t)
-	engine, err := NewMySQLDriver(lifecycle, Option{
-		Host: host, Port: int(port.Num()), User: "jimu", Password: "jimu", Database: "jimu",
-		MaxOpenConns: 2, MaxIdleConns: 2, MaxIdleTime: "1m", MaxLifetime: "1m",
+	const user = "jimu-tracing-user"
+	pool, err := NewPool(lifecycle, Option{
+		Host: host, Port: int(port.Num()), User: user, Password: "jimu", Database: "jimu", SSLMode: "disable",
+		MaxConns: 2, MinConns: 0, MaxIdleTime: "1m", MaxLifetime: "1m",
 	}, slog.New(slog.DiscardHandler), provider)
 	if err != nil {
 		t.Fatal(err)
 	}
 	lifecycle.RequireStart()
-	t.Cleanup(func() { _ = engine.Close() })
+	t.Cleanup(pool.Close)
 
 	const secret = "argument-value-never-recorded"
-	if _, err = engine.Context(ctx).QueryString("SELECT ?", secret); err != nil {
+	var echoed string
+	if err = pool.QueryRow(ctx, "SELECT $1::text", secret).Scan(&echoed); err != nil {
 		t.Fatal(err)
 	}
 	if ended := recorder.Ended(); len(ended) != 0 {
@@ -59,10 +62,10 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 	}
 
 	callerCtx, caller := provider.Tracer("test").Start(ctx, "caller")
-	if _, err = engine.Context(callerCtx).QueryString("SELECT ?", secret); err != nil {
+	if err = pool.QueryRow(callerCtx, "SELECT $1::text", secret).Scan(&echoed); err != nil {
 		t.Fatal(err)
 	}
-	db, err := NewDB(engine)
+	db, err := NewDB(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +74,7 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = session.Exec("DO ?", secret)
+		_, err = session.Exec(ctx, "SELECT length($1::text)", secret)
 		return err
 	})
 	if err != nil {
@@ -86,19 +89,20 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 			continue
 		}
 		names[span.Name()] = true
-		if span.Parent().SpanID() != caller.SpanContext().SpanID() {
-			t.Errorf("span %q has parent %s, want the caller span", span.Name(), span.Parent().SpanID())
+		if span.SpanContext().TraceID() != caller.SpanContext().TraceID() || !span.Parent().IsValid() {
+			t.Errorf("span %q is in trace %s under %s, want it under the caller span's trace",
+				span.Name(), span.SpanContext().TraceID(), span.Parent().SpanID())
 		}
 		for _, attribute := range span.Attributes() {
-			if strings.Contains(attribute.Value.String(), secret) {
-				t.Errorf("span %q records the argument value in %s", span.Name(), attribute.Key)
+			if value := attribute.Value.String(); strings.Contains(value, secret) || strings.Contains(value, user) {
+				t.Errorf("span %q records the argument value or the user in %s", span.Name(), attribute.Key)
 			}
 			if attribute.Key == "db.query.text" {
 				queries[attribute.Value.AsString()] = true
 			}
 		}
 	}
-	want := []string{"sql.conn.prepare", "sql.stmt.query", "sql.conn.begin_tx", "sql.stmt.exec", "sql.tx.commit"}
+	want := []string{"prepare SELECT", "query SELECT", "query BEGIN", "query COMMIT"}
 	for _, name := range want {
 		if !names[name] {
 			t.Errorf("no %q span among %v", name, names)
@@ -107,7 +111,7 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 	if len(names) != len(want) {
 		t.Errorf("span names = %v, want exactly %v", names, want)
 	}
-	for _, query := range []string{"SELECT ?", "DO ?"} {
+	for _, query := range []string{"SELECT $1::text", "SELECT length($1::text)", "begin", "commit"} {
 		if !queries[query] {
 			t.Errorf("no span holds db.query.text %q among %v", query, queries)
 		}

@@ -12,8 +12,8 @@ import (
 	"github.com/go-jimu/components/idempotency"
 	"github.com/go-jimu/components/observe"
 	"github.com/go-jimu/components/transaction"
-	idempotencyxorm "github.com/go-jimu/contrib/idempotency/xorm"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	idempotencypgx "github.com/go-jimu/contrib/idempotency/pgx"
+	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
 	"github.com/go-jimu/template/internal/pkg"
 	"github.com/samber/oops"
 	"go.uber.org/fx"
@@ -78,7 +78,7 @@ func (c Config) parse() (policy, error) {
 // idempotency.DoWithin use cases in transactor and tracing each with observer.
 func NewGuard(
 	config Config,
-	db *jimuxorm.DB,
+	db *jimupgx.DB,
 	transactor transaction.Transactor,
 	logger *slog.Logger,
 	observer observe.Observer,
@@ -87,7 +87,7 @@ func NewGuard(
 	if err != nil {
 		return nil, err
 	}
-	store, err := idempotencyxorm.New(db)
+	store, err := idempotencypgx.New(db)
 	if err != nil {
 		return nil, err
 	}

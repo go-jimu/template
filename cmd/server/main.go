@@ -30,7 +30,7 @@ import (
 type Option struct {
 	fx.Out
 	Logger      logging.Options        `json:"logger" toml:"logger" yaml:"logger"`
-	MySQL       database.Option        `json:"mysql" toml:"mysql" yaml:"mysql"`
+	PostgreSQL  database.Option        `json:"postgresql" toml:"postgresql" yaml:"postgresql"`
 	EventBus    eventbus.Config        `json:"eventbus" toml:"eventbus" yaml:"eventbus"`
 	Outbox      outbox.Config          `json:"outbox" toml:"outbox" yaml:"outbox"`
 	Idempotency idempotency.Config     `json:"idempotency" toml:"idempotency" yaml:"idempotency"`

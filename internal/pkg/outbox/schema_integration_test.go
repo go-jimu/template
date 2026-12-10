@@ -6,20 +6,20 @@ import (
 	"context"
 	"testing"
 
-	outboxxorm "github.com/go-jimu/contrib/event/outbox/xorm"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
-	"github.com/go-jimu/template/internal/pkg/database/mysqltest"
+	outboxpgx "github.com/go-jimu/contrib/event/outbox/pgx"
+	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
+	"github.com/go-jimu/template/internal/pkg/database/postgrestest"
 )
 
 // schema.sql builds outbox_records as the contrib Store's own Schema does.
-func TestMySQLOutboxSchemaMatchesStore(t *testing.T) {
-	engine := mysqltest.NewEngine(t)
-	db, err := jimuxorm.New(engine)
+func TestPostgreSQLOutboxSchemaMatchesStore(t *testing.T) {
+	pool := postgrestest.NewPool(t)
+	db, err := jimupgx.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const probe = "outbox_records_schema_probe"
-	store, err := outboxxorm.New(db, outboxxorm.WithTable(probe))
+	store, err := outboxpgx.New(db, outboxpgx.WithTable(probe))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,8 +27,8 @@ func TestMySQLOutboxSchemaMatchesStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, want := mysqltest.DescribeTable(t, engine, outboxxorm.DefaultTable), mysqltest.DescribeTable(t, engine, probe)
+	got, want := postgrestest.DescribeTable(t, pool, outboxpgx.DefaultTable), postgrestest.DescribeTable(t, pool, probe)
 	if got != want {
-		t.Fatalf("schema.sql %s:\n%s\nStore.Schema:\n%s", outboxxorm.DefaultTable, got, want)
+		t.Fatalf("schema.sql %s:\n%s\nStore.Schema:\n%s", outboxpgx.DefaultTable, got, want)
 	}
 }

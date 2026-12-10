@@ -1,17 +1,15 @@
 package infrastructure
 
-import "github.com/go-jimu/template/internal/pkg/database"
+import "time"
 
 // welcomeNotificationDO is a row of welcome_notification.
 type welcomeNotificationDO struct {
-	ID               string             `xorm:"'id' pk"`
-	RecipientAddress string             `xorm:"'recipient_address'"`
-	RecipientName    string             `xorm:"'recipient_name'"`
-	Reference        string             `xorm:"'reference'"`
-	Status           uint8              `xorm:"'status'"`
-	Version          int                `xorm:"'version'"`
-	CreatedAt        database.Timestamp `xorm:"'created_at'"`
-	UpdatedAt        database.Timestamp `xorm:"'updated_at'"`
+	ID               string    `db:"id"`
+	RecipientAddress string    `db:"recipient_address"`
+	RecipientName    string    `db:"recipient_name"`
+	Reference        string    `db:"reference"`
+	Status           uint8     `db:"status"`
+	Version          int       `db:"version"`
+	CreatedAt        time.Time `db:"created_at"`
+	UpdatedAt        time.Time `db:"updated_at"`
 }
-
-func (welcomeNotificationDO) TableName() string { return "welcome_notification" }

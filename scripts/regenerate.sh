@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# regenerate.sh rebuilds the template's infrastructure with `go tool jimu new`
-# and every capability, to take in a jimu release; review the diff, since the
-# template may lead the skeleton. With a version argument it first pins jimu
+# regenerate.sh rebuilds the template's infrastructure with `go tool jimu new
+# --database postgresql` and every capability, to take in a jimu release;
+# review the diff, since the template may lead the skeleton. With a version argument it first pins jimu
 # there.
 #
 # It replaces internal/pkg and every other file `new` writes, except go.mod and
@@ -9,7 +9,7 @@
 # lines over from the repository, the edits a service makes on top of `new`:
 #   - cmd/server/main.go: the bounded-context imports and Modules (what
 #     `jimu add` inserts before pkg.Lifecycle);
-#   - migrations/mysql/schema.sql: the tables owned by a bounded context,
+#   - migrations/postgresql/schema.sql: the tables owned by a bounded context,
 #     appended after the capability tables (what `jimu add` appends);
 #   - configs/server/defaults.yml: the kafka.topics this service consumes, in
 #     place of the placeholder.
@@ -31,10 +31,10 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 out=$work/out
-go tool jimu new --dir "$out" --with "$capabilities" "$module" >/dev/null
+go tool jimu new --dir "$out" --database postgresql --with "$capabilities" "$module" >/dev/null
 
 main=cmd/server/main.go
-schema=migrations/mysql/schema.sql
+schema=migrations/postgresql/schema.sql
 defaults=configs/server/defaults.yml
 
 grep -E "^[[:space:]]+([a-z0-9_]+ )?\"$module/internal/business/[^\"/]+\"\$" "$main" >"$work/imports" || true

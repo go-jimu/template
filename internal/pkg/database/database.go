@@ -1,83 +1,92 @@
-// Package database opens the business MySQL database: the shared xorm
-// engine over a traced connection pool, the go-jimu transaction Manager over
-// it, and the column types of its tables.
+// Package database opens the business PostgreSQL database: the shared pgx
+// connection pool, traced, and the go-jimu transaction DB and Manager over it.
 //
 // The schema is migrations/<db>/schema.sql with its reviewed patches, applied
 // by the migration step: every data object field maps a column of its table
-// there, each contrib store's table matches the store's Schema(), and xorm's
-// Sync, Sync2, SyncWithOptions, CreateTables and CreateTable serve tests and
-// test support packages only, since they would alter the database outside
-// that schema.
+// there, and each contrib store's table matches the store's Schema(). The
+// stores' CreateTable serves tests and test support packages only, since it
+// would alter the database outside that schema.
 //
-// The engine stays open on stop: MySQL rolls back any transaction still open
-// when the process exits, so closing the pool would only risk closing it under
-// work still draining.
+// Repositories write SQL and run each statement on the Executor of
+// DB.Session, which joins the use case's transaction. PostgreSQL aborts a
+// transaction when one of its statements fails, so a repository returns a
+// failed statement's error, and an insert that may meet an existing key uses
+// INSERT ... ON CONFLICT and reads the rows affected.
 //
-// Tracing: the pool makes one client span per statement, prepare, transaction
-// begin, commit, and rollback, holding the SQL text with placeholders and never
-// argument values, which carry personal data. A span starts only under a
-// caller span (an RPC, a Message Handler, an Event Handler run), so the
-// startup ping and the Relay's polling start no one-span traces. DSN leaves
-// interpolateParams off, so a statement with arguments shows as
-// "sql.conn.prepare" then "sql.stmt.query" or "sql.stmt.exec"; turning it on
-// would leave such statements untraced, which
-// TestMySQLTracesStatementsUnderCallerSpan catches.
+// Times are TIMESTAMPTZ columns and time.Time fields; PostgreSQL keeps
+// microseconds, and a scanned time is in the local time zone.
+//
+// The pool stays open on stop: PostgreSQL rolls back any transaction still
+// open when the process exits, so closing the pool would only wait on, or
+// close under, work still draining.
+//
+// Tracing: the pool makes one client span per statement, batch, copy, and
+// connect, and one per prepare under its statement's span, holding the SQL
+// text with placeholders and never argument values or the user name, which
+// are personal data or credentials; a transaction's BEGIN, COMMIT, and
+// ROLLBACK are statements. A span starts only under a recording caller span
+// (an RPC, a Message Handler, an Event Handler run), so the startup ping and
+// the Relay's polling start no one-span traces;
+// TestPostgreSQLTracesStatementsUnderCallerSpan holds both.
 package database
 
 import (
 	"context"
 	"log/slog"
 	"net"
+	"net/url"
+	"slices"
 	"strconv"
-	"strings"
 	"time"
 
-	"github.com/XSAM/otelsql"
 	"github.com/go-jimu/components/transaction"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
-	"github.com/go-sql-driver/mysql"
+	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/samber/oops"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/fx"
-	"xorm.io/xorm"
-	"xorm.io/xorm/core"
 )
 
-// Option configures the MySQL connection pool; durations use Go syntax.
+// Option configures the PostgreSQL connection pool; durations use Go syntax.
 type Option struct {
-	Host         string `json:"host" yaml:"host" toml:"host"`
-	Port         int    `json:"port,string" yaml:"port" toml:"port"`
-	User         string `json:"user" yaml:"user" toml:"user"`
-	Password     string `json:"password" yaml:"password" toml:"password"`
-	Database     string `json:"database" yaml:"database" toml:"database"`
-	MaxOpenConns int    `json:"max-open-conns" yaml:"max-open-conns" toml:"max-open-conns"`
-	MaxIdleConns int    `json:"max-idle-conns" yaml:"max-idle-conns" toml:"max-idle-conns"`
-	MaxIdleTime  string `json:"max-idle-time" yaml:"max-idle-time" toml:"max-idle-time"`
-	MaxLifetime  string `json:"max-lifetime" yaml:"max-lifetime" toml:"max-lifetime"`
+	Host     string `json:"host" yaml:"host" toml:"host"`
+	Port     int    `json:"port,string" yaml:"port" toml:"port"`
+	User     string `json:"user" yaml:"user" toml:"user"`
+	Password string `json:"password" yaml:"password" toml:"password"`
+	Database string `json:"database" yaml:"database" toml:"database"`
+	// SSLMode is libpq's sslmode: disable, allow, prefer, require, verify-ca
+	// or verify-full.
+	SSLMode     string `json:"ssl-mode" yaml:"ssl-mode" toml:"ssl-mode"`
+	MaxConns    int    `json:"max-conns" yaml:"max-conns" toml:"max-conns"`
+	MinConns    int    `json:"min-conns" yaml:"min-conns" toml:"min-conns"`
+	MaxIdleTime string `json:"max-idle-time" yaml:"max-idle-time" toml:"max-idle-time"`
+	MaxLifetime string `json:"max-lifetime" yaml:"max-lifetime" toml:"max-lifetime"`
 }
 
-// Validate checks the option before NewMySQLDriver opens the engine.
+var sslModes = []string{"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
+
+// Validate checks the option before NewPool opens the pool.
 func (o Option) Validate() error {
 	if o.Host == "" {
-		return oops.New("mysql host is required")
+		return oops.New("postgresql host is required")
 	}
 	if o.Port < 1 || o.Port > 65535 {
-		return oops.Errorf("mysql port %d is outside 1..65535", o.Port)
+		return oops.Errorf("postgresql port %d is outside 1..65535", o.Port)
 	}
 	if o.User == "" {
-		return oops.New("mysql user is required")
-	}
-	if strings.Contains(o.User, ":") {
-		return oops.New("mysql user cannot contain ':'")
+		return oops.New("postgresql user is required")
 	}
 	if o.Database == "" {
-		return oops.New("mysql database is required")
+		return oops.New("postgresql database is required")
 	}
-	if o.MaxOpenConns < 0 || o.MaxIdleConns < 0 {
-		return oops.New("mysql connection limits cannot be negative")
+	if !slices.Contains(sslModes, o.SSLMode) {
+		return oops.Errorf("postgresql ssl-mode %q is none of %v", o.SSLMode, sslModes)
 	}
-	if o.MaxOpenConns > 0 && o.MaxIdleConns > o.MaxOpenConns {
-		return oops.New("mysql max-idle-conns cannot exceed max-open-conns")
+	if o.MaxConns < 1 {
+		return oops.New("postgresql max-conns must be positive")
+	}
+	if o.MinConns < 0 || o.MinConns > o.MaxConns {
+		return oops.New("postgresql min-conns must be within 0..max-conns")
 	}
 	if _, err := time.ParseDuration(o.MaxIdleTime); err != nil {
 		return oops.With("option", "max-idle-time").
@@ -92,83 +101,64 @@ func (o Option) Validate() error {
 	return nil
 }
 
-// DSN returns the option's go-sql-driver/mysql data source name, formatted by
-// the driver's Config.
-func (o Option) DSN() (string, error) {
-	cfg := mysql.NewConfig()
-	cfg.User = o.User
-	cfg.Passwd = o.Password
-	cfg.Net = "tcp"
-	cfg.Addr = net.JoinHostPort(o.Host, strconv.Itoa(o.Port))
-	cfg.DBName = o.Database
-	cfg.ParseTime = true
-	cfg.Loc = time.UTC
-	if err := cfg.Apply(mysql.Charset("utf8mb4", "")); err != nil {
-		return "", oops.With("option", "charset").Wrap(err)
+// ConnString returns the option's connection URL, which escapes the user,
+// password, and database.
+func (o Option) ConnString() string {
+	u := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(o.User, o.Password),
+		Host:     net.JoinHostPort(o.Host, strconv.Itoa(o.Port)),
+		Path:     "/" + o.Database,
+		RawQuery: url.Values{"sslmode": {o.SSLMode}}.Encode(),
 	}
-	return cfg.FormatDSN(), nil
+	return u.String()
 }
 
-// NewMySQLDriver creates the shared xorm engine over a pool traced with
-// tracerProvider and pings it on start.
-func NewMySQLDriver(
+// NewPool creates the shared connection pool, traced with tracerProvider, and
+// pings it on start.
+func NewPool(
 	lifecycle fx.Lifecycle,
 	option Option,
 	logger *slog.Logger,
 	tracerProvider trace.TracerProvider,
-) (*xorm.Engine, error) {
+) (*pgxpool.Pool, error) {
 	if err := option.Validate(); err != nil {
 		return nil, err
 	}
-	dsn, err := option.DSN()
+	errs := oops.With("host", option.Host).With("database", option.Database)
+	config, err := pgxpool.ParseConfig(option.ConnString())
 	if err != nil {
-		return nil, err
+		return nil, errs.Wrap(err)
 	}
-	pool, err := otelsql.Open("mysql", dsn, tracing(tracerProvider)...)
-	if err != nil {
-		return nil, oops.With("host", option.Host).
-			With("database", option.Database).
-			Wrap(err)
-	}
-	engine, err := xorm.NewEngineWithDB("mysql", dsn, core.FromDB(pool))
-	if err != nil {
-		_ = pool.Close()
-		return nil, oops.With("host", option.Host).
-			With("database", option.Database).
-			Wrap(err)
-	}
-	engine.SetLogger(NewXormSlog(logger))
-	engine.ShowSQL(false)
-	engine.SetMaxIdleConns(option.MaxIdleConns)
-	engine.SetMaxOpenConns(option.MaxOpenConns)
-
 	maxIdleTime, err := time.ParseDuration(option.MaxIdleTime)
 	if err != nil {
-		_ = engine.Close()
 		return nil, oops.With("option", "max-idle-time").
 			With("value", option.MaxIdleTime).
 			Wrap(err)
 	}
 	maxLifetime, err := time.ParseDuration(option.MaxLifetime)
 	if err != nil {
-		_ = engine.Close()
 		return nil, oops.With("option", "max-lifetime").
 			With("value", option.MaxLifetime).
 			Wrap(err)
 	}
-	engine.SetConnMaxIdleTime(maxIdleTime)
-	engine.SetConnMaxLifetime(maxLifetime)
+	config.MaxConns = int32(option.MaxConns)
+	config.MinConns = int32(option.MinConns)
+	config.MaxConnIdleTime = maxIdleTime
+	config.MaxConnLifetime = maxLifetime
+	config.ConnConfig.Tracer = tracer(tracerProvider)
 
+	pool, err := pgxpool.NewWithConfig(context.Background(), config)
+	if err != nil {
+		return nil, errs.Wrap(err)
+	}
 	lifecycle.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
 			pingContext, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
-			if err := engine.PingContext(pingContext); err != nil {
-				_ = engine.Close()
-				return oops.With("host", option.Host).
-					With("port", option.Port).
-					With("database", option.Database).
-					Wrap(err)
+			if err := pool.Ping(pingContext); err != nil {
+				pool.Close()
+				return errs.With("port", option.Port).Wrap(err)
 			}
 			logger.InfoContext(
 				ctx,
@@ -180,17 +170,17 @@ func NewMySQLDriver(
 			return nil
 		},
 	})
-	return engine, nil
+	return pool, nil
 }
 
-// NewDB wraps the engine so repositories take their session from DB.Session and
+// NewDB wraps the pool so repositories take their Executor from DB.Session and
 // write in the use case's transaction.
-func NewDB(engine *xorm.Engine) (*jimuxorm.DB, error) {
-	return jimuxorm.New(engine)
+func NewDB(pool *pgxpool.Pool) (*jimupgx.DB, error) {
+	return jimupgx.New(pool)
 }
 
 // NewTransactor returns db's transaction Manager, whose Within use cases run
 // their writes in.
-func NewTransactor(db *jimuxorm.DB) transaction.Transactor {
+func NewTransactor(db *jimupgx.DB) transaction.Transactor {
 	return db.Manager()
 }

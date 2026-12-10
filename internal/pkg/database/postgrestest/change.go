@@ -1,6 +1,6 @@
 //go:build integration
 
-package mysqltest
+package postgrestest
 
 import (
 	"bytes"

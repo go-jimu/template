@@ -9,22 +9,23 @@ import (
 	"strings"
 	"testing"
 
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/domain"
-	"github.com/go-jimu/template/internal/pkg/database/mysqltest"
-	"xorm.io/xorm"
+	"github.com/go-jimu/template/internal/pkg/database/postgrestest"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// newMySQLEngine starts MySQL with the schema loaded.
-func newMySQLEngine(t *testing.T) *xorm.Engine {
+// newPostgreSQLPool starts PostgreSQL with the schema loaded.
+func newPostgreSQLPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	return mysqltest.NewEngine(t)
+	return postgrestest.NewPool(t)
 }
 
-func TestMySQL(t *testing.T) {
-	engine := newMySQLEngine(t)
-	db, err := jimuxorm.New(engine)
+func TestPostgreSQL(t *testing.T) {
+	pool := newPostgreSQLPool(t)
+	db, err := jimupgx.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,16 +143,44 @@ func TestMySQL(t *testing.T) {
 		}
 	})
 
-	t.Run("list query reads an index in order", func(t *testing.T) {
-		rows, err := engine.QueryString(
-			"EXPLAIN SELECT id, name, email FROM user_account " +
-				"WHERE deleted_at = 0 AND id < 'ffffffff' ORDER BY id DESC LIMIT 21",
-		)
+	t.Run("name prefix compares case-sensitively", func(t *testing.T) {
+		page, err := queries.List(context.Background(), query.ListFilter{NamePrefix: "page", Limit: 10})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(rows) != 1 || rows[0]["key"] == "" || strings.Contains(rows[0]["Extra"], "filesort") {
-			t.Fatalf("EXPLAIN = %v, want an index scan without filesort", rows)
+		if len(page.Users) != 0 {
+			t.Fatalf("List(prefix %q) = %+v, want none of the Users named Page", "page", page.Users)
+		}
+	})
+
+	t.Run("list queries read the active Users' indexes in order", func(t *testing.T) {
+		ctx := context.Background()
+		conn, err := pool.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Release()
+		if _, err = conn.Exec(ctx, "SET enable_seqscan = off"); err != nil {
+			t.Fatal(err)
+		}
+		for statement, index := range map[string]string{
+			"SELECT id, name, email FROM user_account " +
+				"WHERE deleted_at IS NULL AND id < 'ffffffff' ORDER BY id DESC LIMIT 21": "user_account_active_idx",
+			"SELECT id, name, email FROM user_account " +
+				"WHERE deleted_at IS NULL AND name LIKE 'Page%' ESCAPE '!' ORDER BY id DESC LIMIT 21": "user_account_active_",
+		} {
+			rows, err := conn.Query(ctx, "EXPLAIN "+statement)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan := strings.Join(lines, "\n")
+			if !strings.Contains(plan, index) {
+				t.Fatalf("EXPLAIN %s =\n%s\nwant a scan of %s", statement, plan, index)
+			}
 		}
 	})
 }
