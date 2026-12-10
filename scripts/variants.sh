@@ -15,14 +15,12 @@ other=${1:?usage: scripts/variants.sh <ref of the other variant>}
 
 bound=(
 	'^README\.md$'
-	'^Makefile$'
 	'^go\.(mod|sum)$'
 	'^cmd/server/main\.go$'
 	'^configs/server/defaults\.yml$'
 	'^deployments/kubernetes/secret\.yaml$'
 	'^scripts/regenerate\.sh$'
 	'^migrations/'
-	'^internal/pkg/(module|lifecycle)\.go$'
 	'^internal/pkg/database/'
 	'^internal/pkg/outbox/(outbox\.go|schema_integration_test\.go)$'
 	'^internal/pkg/idempotency/(idempotency\.go|schema_integration_test\.go)$'
