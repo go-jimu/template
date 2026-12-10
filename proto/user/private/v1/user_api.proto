@@ -55,7 +55,7 @@ message CreateResponse {
 
 // GetRequest identifies the user to retrieve.
 message GetRequest {
-  // id is the stable user identifier.
+  // id is the user's ID, a UUID; another value fails with INVALID_ARGUMENT.
   string id = 1;
 }
 
@@ -67,7 +67,7 @@ message GetResponse {
 
 // ChangePasswordRequest contains the current and replacement credentials.
 message ChangePasswordRequest {
-  // id is the stable user identifier.
+  // id is the user's ID, a UUID; another value fails with INVALID_ARGUMENT.
   string id = 1;
   // current_password proves knowledge of the current credential.
   string current_password = 2;

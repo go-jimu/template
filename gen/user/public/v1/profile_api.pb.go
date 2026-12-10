@@ -79,7 +79,7 @@ func (x *Profile) GetName() string {
 // GetProfileRequest identifies one user.
 type GetProfileRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// id is the user identifier.
+	// id is the user's ID, a UUID; another value fails with INVALID_ARGUMENT.
 	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -34,7 +34,7 @@ message Profile {
 
 // GetProfileRequest identifies one user.
 message GetProfileRequest {
-  // id is the user identifier.
+  // id is the user's ID, a UUID; another value fails with INVALID_ARGUMENT.
   string id = 1;
 }
 
