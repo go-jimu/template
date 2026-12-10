@@ -78,7 +78,7 @@ type lifecycleIn struct {
 // dispatcher can lose work. A runtime that stops serving on its own shuts the
 // process down.
 //
-// Shared resources, such as the MySQL pool, the Kafka and task clients, and
+// Shared resources, such as the database pool, the Kafka and task clients, and
 // the TracerProvider, stay in their constructors' Fx hooks, which start
 // before the Group and stop after it, within the same fx.StopTimeout. Their
 // timeouts add up, so the deployment's kill grace period exceeds
