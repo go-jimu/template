@@ -6,7 +6,6 @@ import (
 	userpublicv1 "github.com/go-jimu/template/gen/user/public/v1"
 	"github.com/go-jimu/template/gen/user/public/v1/userpublicv1connect"
 	"github.com/go-jimu/template/internal/business/user/application/query"
-	"github.com/samber/oops"
 )
 
 // ProfileHandler serves the public ProfileService contract to web and app
@@ -22,15 +21,16 @@ func NewProfileHandler(users *query.Users) userpublicv1connect.ProfileServiceHan
 	return &ProfileHandler{users: users}
 }
 
-// GetProfile maps the protocol request to the Users.Get query.
+// GetProfile maps the protocol request to the Users.Get query, rejecting an id that is not a UUID.
 func (h *ProfileHandler) GetProfile(
 	ctx context.Context,
 	request *userpublicv1.GetProfileRequest,
 ) (*userpublicv1.GetProfileResponse, error) {
-	if request.GetId() == "" {
-		return nil, invalidArgument(oops.With("field", "id").New("id is required"))
+	userID, err := parseUserID("id", request.GetId())
+	if err != nil {
+		return nil, invalidArgument(err)
 	}
-	result, err := h.users.Get(ctx, request.GetId())
+	result, err := h.users.Get(ctx, userID)
 	if err != nil {
 		return nil, mapError(err)
 	}
