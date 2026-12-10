@@ -36,8 +36,8 @@ func (d *deliveryFake) DeliverWelcome(context.Context, application.Welcome) erro
 	return nil
 }
 
-// A task delivers its notification, and one naming no notification fails
-// permanently.
+// A task delivers its notification, and one whose ID names no notification or
+// is not a UUID fails permanently.
 func TestSendWelcomeHandler(t *testing.T) {
 	recipient, err := domain.NewRecipient("alice@example.com", "Alice")
 	if err != nil {
@@ -62,7 +62,12 @@ func TestSendWelcomeHandler(t *testing.T) {
 	if err = handle(notification.ID); err != nil || delivery.delivered != 1 {
 		t.Fatalf("Handle() = %v, delivered = %d, want one delivery", err, delivery.delivered)
 	}
-	if err = handle("missing"); !errors.Is(err, task.ErrPermanent) {
-		t.Fatalf("Handle(missing) = %v, want %v", err, task.ErrPermanent)
+	for _, id := range []string{"0197e113-98c8-7c96-a6cd-1d1fc868825a", "not-a-uuid", ""} {
+		if err = handle(id); !errors.Is(err, task.ErrPermanent) {
+			t.Fatalf("Handle(%q) = %v, want %v", id, err, task.ErrPermanent)
+		}
+	}
+	if delivery.delivered != 1 {
+		t.Fatalf("delivered = %d, want 1", delivery.delivered)
 	}
 }

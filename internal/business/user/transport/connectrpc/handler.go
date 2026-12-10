@@ -51,15 +51,16 @@ func (h *Handler) Create(
 	}, nil
 }
 
-// Get maps the protocol request to the Users.Get query.
+// Get maps the protocol request to the Users.Get query, rejecting an id that is not a UUID.
 func (h *Handler) Get(
 	ctx context.Context,
 	request *userv1.GetRequest,
 ) (*userv1.GetResponse, error) {
-	if request.GetId() == "" {
-		return nil, invalidArgument(oops.With("field", "id").New("id is required"))
+	userID, err := parseUserID("id", request.GetId())
+	if err != nil {
+		return nil, invalidArgument(err)
 	}
-	result, err := h.users.Get(ctx, request.GetId())
+	result, err := h.users.Get(ctx, userID)
 	if err != nil {
 		return nil, mapError(err)
 	}
@@ -68,16 +69,17 @@ func (h *Handler) Get(
 	}, nil
 }
 
-// ChangePassword maps the protocol request to the ChangePassword command.
+// ChangePassword maps the protocol request to the ChangePassword command, rejecting an id that is not a UUID.
 func (h *Handler) ChangePassword(
 	ctx context.Context,
 	request *userv1.ChangePasswordRequest,
 ) (*userv1.ChangePasswordResponse, error) {
-	if request.GetId() == "" {
-		return nil, invalidArgument(oops.With("field", "id").New("id is required"))
+	userID, err := parseUserID("id", request.GetId())
+	if err != nil {
+		return nil, invalidArgument(err)
 	}
-	err := h.application.ChangePassword(ctx, application.ChangePassword{
-		UserID:          request.GetId(),
+	err = h.application.ChangePassword(ctx, application.ChangePassword{
+		UserID:          userID,
 		CurrentPassword: request.GetCurrentPassword(),
 		NewPassword:     request.GetNewPassword(),
 	})
@@ -87,7 +89,7 @@ func (h *Handler) ChangePassword(
 	return &userv1.ChangePasswordResponse{}, nil
 }
 
-// List maps the protocol request to the ListUsers query.
+// List maps the protocol request to the ListUsers query, rejecting a page_token it did not issue.
 func (h *Handler) List(
 	ctx context.Context,
 	request *userv1.ListRequest,

@@ -216,7 +216,7 @@ func (x *CreateResponse) GetUser() *User {
 // GetRequest identifies the user to retrieve.
 type GetRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// id is the stable user identifier.
+	// id is the user's ID, a UUID; another value fails with INVALID_ARGUMENT.
 	Id            string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -308,7 +308,7 @@ func (x *GetResponse) GetUser() *User {
 // ChangePasswordRequest contains the current and replacement credentials.
 type ChangePasswordRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// id is the stable user identifier.
+	// id is the user's ID, a UUID; another value fails with INVALID_ARGUMENT.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	// current_password proves knowledge of the current credential.
 	CurrentPassword string `protobuf:"bytes,2,opt,name=current_password,json=currentPassword,proto3" json:"current_password,omitempty"`
