@@ -4,6 +4,7 @@ on:
     branches:
     - main
     - master
+    - postgresql
   pull_request:
 
 permissions:
@@ -34,3 +35,21 @@ jobs:
           go tool jimu lint --json ./... >"$RUNNER_TEMP/lint.json" || [ $? -eq 1 ]
           jq -r '.diagnostics[]? | "\(.file):\(.line):\(.column): \(.rule) [\(.severity)]: \(.message)"' "$RUNNER_TEMP/lint.json"
           jq -e '.errors + .warnings == 0' "$RUNNER_TEMP/lint.json" >/dev/null
+  # master and postgresql are the two variants of the template; see
+  # scripts/variants.sh. Until both branches exist there is nothing to compare.
+  variants:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Variants differ only in the files bound to the database
+        env:
+          BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: |
+          if [ "$BRANCH" = postgresql ]; then other=origin/master; else other=origin/postgresql; fi
+          if ! git rev-parse --verify --quiet "$other" >/dev/null; then
+            echo "$other does not exist; nothing to compare"
+            exit 0
+          fi
+          scripts/variants.sh "$other"
