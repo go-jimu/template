@@ -1,6 +1,6 @@
 package infrastructure
 
-import "github.com/go-jimu/template/internal/pkg/database"
+import "github.com/go-jimu/template/internal/jimu/database"
 
 // userDO is a row of user_account; quoted column names keep xorm from
 // reading `version` as its own optimistic lock.

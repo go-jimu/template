@@ -1,6 +1,6 @@
 package infrastructure
 
-import "github.com/go-jimu/template/internal/pkg/database"
+import "github.com/go-jimu/template/internal/jimu/database"
 
 // welcomeNotificationDO is a row of welcome_notification.
 type welcomeNotificationDO struct {

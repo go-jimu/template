@@ -10,7 +10,7 @@ import (
 
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-jimu/template/internal/business/notification/domain"
-	"github.com/go-jimu/template/internal/pkg/database"
+	"github.com/go-jimu/template/internal/jimu/database"
 	"github.com/samber/oops"
 )
 

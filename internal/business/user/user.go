@@ -11,7 +11,7 @@ import (
 	"github.com/go-jimu/template/internal/business/user/infrastructure"
 	"github.com/go-jimu/template/internal/business/user/infrastructure/publication"
 	userconnectrpc "github.com/go-jimu/template/internal/business/user/transport/connectrpc"
-	sharedconnectrpc "github.com/go-jimu/template/internal/pkg/connectrpc"
+	sharedconnectrpc "github.com/go-jimu/template/internal/jimu/connectrpc"
 	"go.uber.org/fx"
 )
 
