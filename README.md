@@ -6,7 +6,7 @@ ConnectRPC, pgx, PostgreSQL, Kafka, and asynq on Redis.
 
 This branch, `postgresql`, is the PostgreSQL variant; `master` is the MySQL
 variant on xorm. The two differ only in the files bound to the database:
-`internal/pkg/database`, the store wiring in `internal/pkg`, each context's
+`internal/jimu/database`, the store wiring in `internal/jimu`, each context's
 `infrastructure`, `migrations`, and the configuration. A change to any other
 file lands on one branch and is cherry-picked to the other.
 
@@ -39,7 +39,7 @@ Kafka needs one topic per published message kind, such as
    branch, run it as `SCHEMA_BASE=origin/postgresql make integration`, so the
    schema check replays patches onto this branch's schema, not `master`'s.
 
-The infrastructure (`cmd/server/main.go` and `main_test.go`, `internal/pkg`,
+The infrastructure (`cmd/server/main.go` and `main_test.go`, `internal/jimu`,
 `configs`, `migrations/postgresql/schema.sql` up to the first context's
 table, the Makefile, `.gitignore`, and `.github/workflows/ci.yml`) has the
 shape `go tool jimu new --database postgresql` generates with every
