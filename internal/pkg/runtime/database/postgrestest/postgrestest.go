@@ -30,7 +30,7 @@ func NewPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	ctx := context.Background()
 	_, file, _, _ := runtime.Caller(0)
-	schema := filepath.Join(filepath.Dir(file), "../../../../migrations/postgresql/schema.sql")
+	schema := filepath.Join(filepath.Dir(file), "../../../../../migrations/postgresql/schema.sql")
 	container, err := postgres.Run(ctx, image,
 		postgres.WithDatabase("jimu"),
 		postgres.WithUsername("jimu"),
