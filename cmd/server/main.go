@@ -13,14 +13,14 @@ import (
 	otelobs "github.com/go-jimu/contrib/observe/otel"
 	"github.com/go-jimu/template/internal/business/notification"
 	"github.com/go-jimu/template/internal/business/user"
-	"github.com/go-jimu/template/internal/jimu"
-	"github.com/go-jimu/template/internal/jimu/connectrpc"
-	"github.com/go-jimu/template/internal/jimu/database"
-	"github.com/go-jimu/template/internal/jimu/eventbus"
-	"github.com/go-jimu/template/internal/jimu/idempotency"
-	"github.com/go-jimu/template/internal/jimu/messagebus"
-	"github.com/go-jimu/template/internal/jimu/outbox"
-	"github.com/go-jimu/template/internal/jimu/task"
+	"github.com/go-jimu/template/internal/pkg/runtime"
+	"github.com/go-jimu/template/internal/pkg/runtime/connectrpc"
+	"github.com/go-jimu/template/internal/pkg/runtime/database"
+	"github.com/go-jimu/template/internal/pkg/runtime/eventbus"
+	"github.com/go-jimu/template/internal/pkg/runtime/idempotency"
+	"github.com/go-jimu/template/internal/pkg/runtime/messagebus"
+	"github.com/go-jimu/template/internal/pkg/runtime/outbox"
+	"github.com/go-jimu/template/internal/pkg/runtime/task"
 	"github.com/samber/oops"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxevent"
@@ -43,21 +43,21 @@ type Option struct {
 const configDirectory = "./configs/server"
 
 // application lists the shared runtime, each capability, and each bounded
-// context, with jimu.Lifecycle last so every RPC, Event, Message, and Task
+// context, with runtime.Lifecycle last so every RPC, Event, Message, and Task
 // Handler is bound before the runtimes start.
 func application(option Option) fx.Option {
 	return fx.Options(
 		fx.Supply(option),
 		fx.Provide(logging.New),
 		fx.WithLogger(fxLogger),
-		jimu.Module,
+		runtime.Module,
 		outbox.Module,
 		idempotency.Module,
 		messagebus.Module,
 		task.Module,
 		user.Module,
 		notification.Module,
-		jimu.Lifecycle,
+		runtime.Lifecycle,
 		fx.StartTimeout(15*time.Second),
 		fx.StopTimeout(30*time.Second),
 	)

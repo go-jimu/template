@@ -14,9 +14,9 @@ import (
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-jimu/template/internal/business/notification/application"
 	"github.com/go-jimu/template/internal/business/notification/domain"
-	"github.com/go-jimu/template/internal/jimu/database"
-	"github.com/go-jimu/template/internal/jimu/database/mysqltest"
-	"github.com/go-jimu/template/internal/jimu/messagebus"
+	"github.com/go-jimu/template/internal/pkg/runtime/database"
+	"github.com/go-jimu/template/internal/pkg/runtime/database/mysqltest"
+	"github.com/go-jimu/template/internal/pkg/runtime/messagebus"
 )
 
 type recordingDispatcher struct{ events []event.Event }

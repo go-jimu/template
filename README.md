@@ -6,9 +6,9 @@ ConnectRPC, xorm, MySQL, Kafka, and asynq on Redis.
 
 This branch, `master`, is the MySQL variant; `postgresql` is the PostgreSQL
 variant on pgx. The two differ only in the files bound to the database:
-`internal/jimu/database`, the store wiring in `internal/jimu`, each context's
-`infrastructure`, `migrations`, and the configuration. A change to any other
-file lands on one branch and is cherry-picked to the other.
+`internal/pkg/runtime/database`, the store wiring in `internal/pkg/runtime`,
+each context's `infrastructure`, `migrations`, and the configuration. A change
+to any other file lands on one branch and is cherry-picked to the other.
 
 Package docs (`go doc ./...`) state each package's contract. This README holds
 what code cannot: how to run and change it, the domain model, and the design
@@ -37,11 +37,12 @@ Kafka needs one topic per published message kind, such as
 4. Done when `make verify` passes with no lint warnings either, plus `make
    integration` when SQL, the schema, or a repository changed.
 
-The infrastructure (`cmd/server/main.go` and `main_test.go`, `internal/jimu`,
-`configs`, `migrations/mysql/schema.sql` up to the first context's table, the
-Makefile, `.gitignore`, and `.github/workflows/ci.yml`) has the shape `go tool
-jimu new` generates with every capability. The template leads: change it here,
-then open a go-jimu/jimu issue so the skeleton follows.
+The infrastructure (`cmd/server/main.go` and `main_test.go`,
+`internal/pkg/runtime`, `configs`, `migrations/mysql/schema.sql` up to the
+first context's table, the Makefile, `.gitignore`, and
+`.github/workflows/ci.yml`) has the shape `go tool jimu new` generates with
+every capability. The template leads: change it here, then open a go-jimu/jimu
+issue so the skeleton follows.
 `scripts/regenerate.sh <jimu version>` takes in a jimu release; it overwrites
 these files, so review its diff and keep what the skeleton has not caught up
 with. The script says which hand-written lines it carries over.

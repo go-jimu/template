@@ -12,7 +12,7 @@ import (
 	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/domain"
-	"github.com/go-jimu/template/internal/jimu/database/mysqltest"
+	"github.com/go-jimu/template/internal/pkg/runtime/database/mysqltest"
 	"xorm.io/xorm"
 )
 
