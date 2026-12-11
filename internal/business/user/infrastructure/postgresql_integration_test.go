@@ -12,7 +12,7 @@ import (
 	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/domain"
-	"github.com/go-jimu/template/internal/jimu/database/postgrestest"
+	"github.com/go-jimu/template/internal/pkg/runtime/database/postgrestest"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
