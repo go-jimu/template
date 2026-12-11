@@ -6,7 +6,7 @@ ConnectRPC, xorm, MySQL, Kafka, and asynq on Redis.
 
 This branch, `master`, is the MySQL variant; `postgresql` is the PostgreSQL
 variant on pgx. The two differ only in the files bound to the database:
-`internal/pkg/database`, the store wiring in `internal/pkg`, each context's
+`internal/jimu/database`, the store wiring in `internal/jimu`, each context's
 `infrastructure`, `migrations`, and the configuration. A change to any other
 file lands on one branch and is cherry-picked to the other.
 
@@ -37,7 +37,7 @@ Kafka needs one topic per published message kind, such as
 4. Done when `make verify` passes with no lint warnings either, plus `make
    integration` when SQL, the schema, or a repository changed.
 
-The infrastructure (`cmd/server/main.go` and `main_test.go`, `internal/pkg`,
+The infrastructure (`cmd/server/main.go` and `main_test.go`, `internal/jimu`,
 `configs`, `migrations/mysql/schema.sql` up to the first context's table, the
 Makefile, `.gitignore`, and `.github/workflows/ci.yml`) has the shape `go tool
 jimu new` generates with every capability. The template leads: change it here,
