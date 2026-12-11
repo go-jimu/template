@@ -14,9 +14,9 @@ import (
 	jimupgx "github.com/go-jimu/contrib/transaction/pgx"
 	"github.com/go-jimu/template/internal/business/notification/application"
 	"github.com/go-jimu/template/internal/business/notification/domain"
-	"github.com/go-jimu/template/internal/pkg/database"
-	"github.com/go-jimu/template/internal/pkg/database/postgrestest"
-	"github.com/go-jimu/template/internal/pkg/messagebus"
+	"github.com/go-jimu/template/internal/jimu/database"
+	"github.com/go-jimu/template/internal/jimu/database/postgrestest"
+	"github.com/go-jimu/template/internal/jimu/messagebus"
 )
 
 type recordingDispatcher struct{ events []event.Event }
