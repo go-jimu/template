@@ -14,7 +14,7 @@ import (
 )
 
 // migrations is the directory of the database the schema checks cover.
-const migrations = "../../../../migrations/mysql"
+const migrations = "../../../../../migrations/mysql"
 
 // schema.sql equals the schema at the merge-base with SCHEMA_BASE (origin/HEAD by default, skipped without one) plus the patches added since, and keeps the physical conventions that the fixtures break.
 func TestMySQLSchema(t *testing.T) {

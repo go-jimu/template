@@ -28,7 +28,7 @@ func NewEngine(t *testing.T) *xorm.Engine {
 	t.Helper()
 	ctx := context.Background()
 	_, file, _, _ := runtime.Caller(0)
-	schema := filepath.Join(filepath.Dir(file), "../../../../migrations/mysql/schema.sql")
+	schema := filepath.Join(filepath.Dir(file), "../../../../../migrations/mysql/schema.sql")
 	container, err := mysql.Run(ctx, "mysql:8.4",
 		mysql.WithDatabase("jimu"),
 		mysql.WithUsername("jimu"),
