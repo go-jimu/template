@@ -1,5 +1,5 @@
 -- The complete current schema of the PostgreSQL database. Each table names
--- its owner: the bounded context or internal/jimu capability that alone maps
+-- its owner: the bounded context or internal/pkg/runtime capability that alone maps
 -- it. A change edits this file and appends the statements that make it to a
 -- patch in patches/, headed by Intent, Compatibility and Reversal comments;
 -- make integration checks that the patches rebuild this file.
