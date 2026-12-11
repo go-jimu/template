@@ -4,11 +4,12 @@
 # template may lead the skeleton. With a version argument it first pins jimu
 # there.
 #
-# It replaces internal/jimu and every other file `new` writes, except go.mod and
-# go.sum, which `go mod tidy` settles. Three generated files carry hand-written
-# lines over from the repository, the edits a service makes on top of `new`:
+# It replaces internal/pkg/runtime and every other file `new` writes, except
+# go.mod and go.sum, which `go mod tidy` settles. Three generated files carry
+# hand-written lines over from the repository, the edits a service makes on top
+# of `new`:
 #   - cmd/server/main.go: the bounded-context imports and Modules (what
-#     `jimu add` inserts before jimu.Lifecycle);
+#     `jimu add` inserts before runtime.Lifecycle);
 #   - migrations/mysql/schema.sql: the tables owned by a bounded context,
 #     appended after the capability tables (what `jimu add` appends);
 #   - configs/server/defaults.yml: the kafka.topics this service consumes, in
@@ -43,15 +44,15 @@ contexts=$(for dir in internal/business/*/; do basename "$dir"; done | paste -sd
 awk -v RS= -v owners="^-- Owner: (${contexts:-^})\n" '$0 ~ owners { printf "\n%s\n", $0 }' "$schema" >"$work/tables"
 awk '/^  topics:$/ { listed = 1; next } listed && /^    - / { print; next } { listed = 0 }' "$defaults" >"$work/topics"
 
-rm -rf internal/jimu
+rm -rf internal/pkg/runtime
 (cd "$out" && find . -type f ! -name go.mod ! -name go.sum | sed 's|^\./||') | while read -r file; do
 	mkdir -p "$(dirname "$file")"
 	cp "$out/$file" "$file"
 done
 
-awk -v imports="$work/imports" -v modules="$work/modules" -v pkg="\"$module/internal/jimu\"" '
+awk -v imports="$work/imports" -v modules="$work/modules" -v pkg="\"$module/internal/pkg/runtime\"" '
 	$0 ~ "^[[:space:]]+" pkg "$" { while ((getline line < imports) > 0) print line }
-	/^[[:space:]]+jimu\.Lifecycle,$/ { while ((getline line < modules) > 0) print line }
+	/^[[:space:]]+runtime\.Lifecycle,$/ { while ((getline line < modules) > 0) print line }
 	{ print }
 ' "$out/$main" >"$main"
 gofmt -w "$main"
