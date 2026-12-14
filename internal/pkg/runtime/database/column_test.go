@@ -2,6 +2,7 @@ package database_test
 
 import (
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -11,8 +12,8 @@ import (
 // at has sub-millisecond precision, which storage drops.
 var at = time.Date(2026, 12, 8, 15, 33, 10, 123_456_789, time.UTC)
 
-// A Timestamp round-trips as Unix milliseconds through database/sql and through
-// xorm's Conversion.
+// A Timestamp round-trips as Unix milliseconds through database/sql as an
+// integer and as decimal text.
 func TestTimestampRoundTrip(t *testing.T) {
 	want := at.Truncate(time.Millisecond)
 
@@ -25,13 +26,10 @@ func TestTimestampRoundTrip(t *testing.T) {
 		t.Fatalf("Scan(%v) = %v (%v), %v, want %v (UTC)", value, scanned.Time, scanned.Time.Location(), err, want)
 	}
 
-	data, err := database.NewTimestamp(at).ToDB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var converted database.Timestamp
-	if err = converted.FromDB(data); err != nil || !converted.Time.Equal(want) || converted.Time.Location() != time.UTC {
-		t.Fatalf("FromDB(%q) = %v (%v), %v, want %v (UTC)", data, converted.Time, converted.Time.Location(), err, want)
+	text := strconv.AppendInt(nil, want.UnixMilli(), 10)
+	var fromText database.Timestamp
+	if err = fromText.Scan(text); err != nil || !fromText.Time.Equal(want) || fromText.Time.Location() != time.UTC {
+		t.Fatalf("Scan(%q) = %v (%v), %v, want %v (UTC)", text, fromText.Time, fromText.Time.Location(), err, want)
 	}
 }
 
@@ -53,14 +51,10 @@ func TestTimestampRejectsUnexpectedValues(t *testing.T) {
 			t.Errorf("Scan(%#v) = %v, want %v", src, err, database.ErrUnexpectedType)
 		}
 	}
-	var ts database.Timestamp
-	if err := ts.FromDB(nil); !errors.Is(err, database.ErrUnexpectedType) {
-		t.Errorf("FromDB(nil) = %v, want %v", err, database.ErrUnexpectedType)
-	}
 }
 
-// A NullTimestamp maps the zero time and NULL to invalid on both paths, and a
-// reused value read as NULL forgets its time.
+// A NullTimestamp maps the zero time and NULL to invalid, and a reused value
+// read as NULL forgets its time.
 func TestNullTimestamp(t *testing.T) {
 	invalid := database.NewNullTimestamp(time.Time{})
 	if invalid.Valid {
@@ -68,9 +62,6 @@ func TestNullTimestamp(t *testing.T) {
 	}
 	if value, err := invalid.Value(); value != nil || err != nil {
 		t.Fatalf("Value() of invalid = %v, %v, want nil", value, err)
-	}
-	if data, err := invalid.ToDB(); data != nil || err != nil {
-		t.Fatalf("ToDB() of invalid = %q, %v, want nil", data, err)
 	}
 
 	want := at.Truncate(time.Millisecond)
@@ -83,19 +74,13 @@ func TestNullTimestamp(t *testing.T) {
 	if err = scanned.Scan(value); err != nil || !scanned.Valid || !scanned.Time.Equal(want) {
 		t.Fatalf("Scan(%v) = %+v, %v, want valid %v", value, scanned, err, want)
 	}
-	data, err := valid.ToDB()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var converted database.NullTimestamp
-	if err = converted.FromDB(data); err != nil || !converted.Valid || !converted.Time.Equal(want) {
-		t.Fatalf("FromDB(%q) = %+v, %v, want valid %v", data, converted, err, want)
+	text := strconv.AppendInt(nil, want.UnixMilli(), 10)
+	var fromText database.NullTimestamp
+	if err = fromText.Scan(text); err != nil || !fromText.Valid || !fromText.Time.Equal(want) {
+		t.Fatalf("Scan(%q) = %+v, %v, want valid %v", text, fromText, err, want)
 	}
 
 	if err = scanned.Scan(nil); err != nil || scanned != (database.NullTimestamp{}) {
 		t.Fatalf("Scan(nil) = %+v, %v, want invalid", scanned, err)
-	}
-	if err = converted.FromDB(nil); err != nil || converted != (database.NullTimestamp{}) {
-		t.Fatalf("FromDB(nil) = %+v, %v, want invalid", converted, err)
 	}
 }

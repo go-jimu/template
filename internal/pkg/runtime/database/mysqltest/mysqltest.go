@@ -13,6 +13,7 @@ package mysqltest
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -20,11 +21,10 @@ import (
 	_ "github.com/go-sql-driver/mysql" // registers the "mysql" driver
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/mysql"
-	"xorm.io/xorm"
 )
 
-// NewEngine starts MySQL 8.4 with the schema loaded and stops it when t ends.
-func NewEngine(t *testing.T) *xorm.Engine {
+// NewPool starts MySQL 8.4 with the schema loaded and stops it when t ends.
+func NewPool(t *testing.T) *sql.DB {
 	t.Helper()
 	ctx := context.Background()
 	_, file, _, _ := runtime.Caller(0)
@@ -43,10 +43,10 @@ func NewEngine(t *testing.T) *xorm.Engine {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := xorm.NewEngine("mysql", dsn)
+	pool, err := sql.Open("mysql", dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = engine.Close() })
-	return engine
+	t.Cleanup(func() { _ = pool.Close() })
+	return pool
 }

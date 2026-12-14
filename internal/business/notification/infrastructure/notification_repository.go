@@ -6,23 +6,24 @@ package infrastructure
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	jimumysql "github.com/go-jimu/contrib/transaction/mysql"
 	"github.com/go-jimu/template/internal/business/notification/domain"
 	"github.com/go-jimu/template/internal/pkg/runtime/database"
 	"github.com/samber/oops"
 )
 
 type notificationRepository struct {
-	db *jimuxorm.DB
+	db *jimumysql.DB
 }
 
 var _ domain.Repository = (*notificationRepository)(nil)
 
 // NewNotificationRepository creates the MySQL domain.Repository, which joins
 // the caller's transaction when there is one.
-func NewNotificationRepository(db *jimuxorm.DB) domain.Repository {
+func NewNotificationRepository(db *jimumysql.DB) domain.Repository {
 	return &notificationRepository{db: db}
 }
 
@@ -34,15 +35,16 @@ func (r *notificationRepository) Get(ctx context.Context, id string) (*domain.We
 		return nil, errs.Wrap(err)
 	}
 	data := new(welcomeNotificationDO)
-	found, err := session.
-		Cols("id", "recipient_address", "recipient_name", "reference", "status", "version", "created_at", "updated_at").
-		Where("id = ?", id).
-		Get(data)
+	err = session.QueryRowContext(
+		ctx,
+		"SELECT "+welcomeNotificationColumns+" FROM welcome_notification WHERE id = ?",
+		id,
+	).Scan(data.fields()...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errs.Wrap(domain.ErrNotificationNotFound)
+	}
 	if err != nil {
 		return nil, errs.Wrap(err)
-	}
-	if !found {
-		return nil, errs.Wrap(domain.ErrNotificationNotFound)
 	}
 	return notificationFromDO(data)
 }
@@ -65,7 +67,16 @@ func (r *notificationRepository) Save(ctx context.Context, notification *domain.
 		data.Version = 1
 		data.CreatedAt = now
 		data.UpdatedAt = now
-		affected, err := session.Insert(data)
+		result, err := session.ExecContext(
+			ctx,
+			"INSERT INTO welcome_notification ("+welcomeNotificationColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+			data.ID, data.RecipientAddress, data.RecipientName, data.Reference,
+			data.Status, data.Version, data.CreatedAt, data.UpdatedAt,
+		)
+		if err != nil {
+			return errs.Wrap(err)
+		}
+		affected, err := result.RowsAffected()
 		if err != nil {
 			return errs.Wrap(err)
 		}
@@ -76,11 +87,17 @@ func (r *notificationRepository) Save(ctx context.Context, notification *domain.
 	}
 
 	data.UpdatedAt = now
-	affected, err := session.
-		Cols("status", "updated_at").
-		Incr("version").
-		Where("id = ? AND version = ?", notification.ID, notification.Version).
-		Update(data)
+	result, err := session.ExecContext(
+		ctx,
+		`UPDATE welcome_notification
+		 SET status = ?, updated_at = ?, version = version + 1
+		 WHERE id = ? AND version = ?`,
+		data.Status, data.UpdatedAt, notification.ID, notification.Version,
+	)
+	if err != nil {
+		return errs.Wrap(err)
+	}
+	affected, err := result.RowsAffected()
 	if err != nil {
 		return errs.Wrap(err)
 	}

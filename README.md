@@ -2,7 +2,7 @@
 
 An executable reference for a small Domain-Driven Design service in Go, on
 [go-jimu components](https://github.com/go-jimu/components), Uber Fx,
-ConnectRPC, xorm, MySQL, Kafka, and asynq on Redis.
+ConnectRPC, database/sql, go-sqlbuilder, MySQL, Kafka, and asynq on Redis.
 
 This branch, `master`, is the MySQL variant; `postgresql` is the PostgreSQL
 variant on pgx. The two differ only in the files bound to the database:

@@ -6,7 +6,7 @@
 
 -- Owner: outbox
 -- Outbox records, one per transaction and must-run handler. Mirrors
--- contrib/event/outbox/xorm Store.Schema; change both together.
+-- contrib/event/outbox/mysql Store.Schema; change both together.
 CREATE TABLE `outbox_records` (
   `id` varchar(64) NOT NULL COMMENT 'Record ID; message IDs are derived from it',
   `handler` varchar(191) NOT NULL COMMENT 'Must-run handler Name',
@@ -34,7 +34,7 @@ CREATE TABLE `outbox_records` (
 
 -- Owner: idempotency
 -- Idempotency records of requests that carry a request ID. Mirrors
--- contrib/idempotency/xorm Store.Schema; change both together.
+-- contrib/idempotency/mysql Store.Schema; change both together.
 CREATE TABLE `idempotency_records` (
   scope       VARCHAR(191) NOT NULL,
   idem_key    VARCHAR(191) NOT NULL,
@@ -53,7 +53,7 @@ CREATE TABLE `idempotency_records` (
 
 -- Owner: messagebus
 -- Inbox records, one per consumer and consumed message ID. Mirrors
--- contrib/message/inbox/xorm Store.Schema; change both together.
+-- contrib/message/inbox/mysql Store.Schema; change both together.
 CREATE TABLE `inbox_records` (
   consumer     VARCHAR(191) NOT NULL,
   message_id   VARCHAR(191) NOT NULL,

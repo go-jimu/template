@@ -14,8 +14,8 @@ import (
 	eventoutbox "github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/components/observe"
 	"github.com/go-jimu/components/retry"
-	outboxxorm "github.com/go-jimu/contrib/event/outbox/xorm"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	outboxmysql "github.com/go-jimu/contrib/event/outbox/mysql"
+	jimumysql "github.com/go-jimu/contrib/transaction/mysql"
 	"github.com/go-jimu/template/internal/pkg/runtime"
 	"github.com/go-jimu/template/internal/pkg/runtime/telemetry"
 	"github.com/samber/oops"
@@ -86,7 +86,7 @@ func (c Config) parse() (outboxPolicy, error) {
 // NewOutbox creates the Outbox on the business database, handing committed events to bestEffort.
 func NewOutbox(
 	config Config,
-	db *jimuxorm.DB,
+	db *jimumysql.DB,
 	registry *eventoutbox.Registry,
 	bestEffort *inmem.Dispatcher,
 	logger *slog.Logger,
@@ -96,7 +96,7 @@ func NewOutbox(
 	if err != nil {
 		return nil, err
 	}
-	store, err := outboxxorm.New(db)
+	store, err := outboxmysql.New(db)
 	if err != nil {
 		return nil, err
 	}

@@ -2,22 +2,25 @@ package infrastructure
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strings"
 
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	jimumysql "github.com/go-jimu/contrib/transaction/mysql"
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/domain"
+	"github.com/huandu/go-sqlbuilder"
 	"github.com/samber/oops"
 )
 
 type userQueryRepository struct {
-	db *jimuxorm.DB
+	db *jimumysql.DB
 }
 
 var _ query.Repository = (*userQueryRepository)(nil)
 
 // NewUserQueryRepository creates the MySQL query.Repository, whose reads join the caller's transaction when there is one.
-func NewUserQueryRepository(db *jimuxorm.DB) query.Repository {
+func NewUserQueryRepository(db *jimumysql.DB) query.Repository {
 	return &userQueryRepository{db: db}
 }
 
@@ -29,15 +32,16 @@ func (r *userQueryRepository) Get(ctx context.Context, userID string) (query.Use
 		return query.User{}, errs.Wrap(err)
 	}
 	data := new(userDO)
-	found, err := session.
-		Cols("id", "name", "email").
-		Where("id = ? AND deleted_at = 0", userID).
-		Get(data)
+	err = session.QueryRowContext(
+		ctx,
+		"SELECT id, name, email FROM user_account WHERE id = ? AND deleted_at = 0",
+		userID,
+	).Scan(&data.ID, &data.Name, &data.Email)
+	if errors.Is(err, sql.ErrNoRows) {
+		return query.User{}, errs.Wrap(domain.ErrUserNotFound)
+	}
 	if err != nil {
 		return query.User{}, errs.Wrap(err)
-	}
-	if !found {
-		return query.User{}, errs.Wrap(domain.ErrUserNotFound)
 	}
 	return userReadModelFromDO(data), nil
 }
@@ -49,17 +53,33 @@ func (r *userQueryRepository) List(ctx context.Context, filter query.ListFilter)
 	if err != nil {
 		return query.UserPage{}, errs.Wrap(err)
 	}
-	session = session.
-		Cols("id", "name", "email").
+	sb := sqlbuilder.MySQL.NewSelectBuilder()
+	sb.Select("id", "name", "email").
+		From("user_account").
 		Where("deleted_at = 0")
 	if filter.NamePrefix != "" {
-		session = session.Where("name LIKE ? ESCAPE '!'", escapeLike(filter.NamePrefix)+"%")
+		sb.Where(sb.Like("name", escapeLike(filter.NamePrefix)+"%") + " ESCAPE '!'")
 	}
 	if filter.After != "" {
-		session = session.Where("id < ?", filter.After)
+		sb.Where(sb.LessThan("id", filter.After))
 	}
+	sb.OrderByDesc("id").Limit(filter.Limit + 1)
+	statement, args := sb.Build()
+	found, err := session.QueryContext(ctx, statement, args...)
+	if err != nil {
+		return query.UserPage{}, errs.Wrap(err)
+	}
+	defer func() { _ = found.Close() }()
+
 	rows := make([]userDO, 0, filter.Limit+1)
-	if err = session.Desc("id").Limit(filter.Limit + 1).Find(&rows); err != nil {
+	for found.Next() {
+		var row userDO
+		if err = found.Scan(&row.ID, &row.Name, &row.Email); err != nil {
+			return query.UserPage{}, errs.Wrap(err)
+		}
+		rows = append(rows, row)
+	}
+	if err = found.Err(); err != nil {
 		return query.UserPage{}, errs.Wrap(err)
 	}
 

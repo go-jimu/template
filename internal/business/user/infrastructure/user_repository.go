@@ -1,26 +1,28 @@
 // Package infrastructure implements the User context's ports on MySQL through
-// xorm. Data Objects are separate types, converted explicitly in convert.go.
+// database/sql. Data Objects are separate types, converted explicitly in
+// convert.go.
 package infrastructure
 
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	jimumysql "github.com/go-jimu/contrib/transaction/mysql"
 	"github.com/go-jimu/template/internal/business/user/domain"
 	"github.com/go-jimu/template/internal/pkg/runtime/database"
 	"github.com/samber/oops"
 )
 
 type userRepository struct {
-	db *jimuxorm.DB
+	db *jimumysql.DB
 }
 
 var _ domain.Repository = (*userRepository)(nil)
 
 // NewUserRepository creates the MySQL domain.Repository, whose statements join the use case's transaction.
-func NewUserRepository(db *jimuxorm.DB) domain.Repository {
+func NewUserRepository(db *jimumysql.DB) domain.Repository {
 	return &userRepository{db: db}
 }
 
@@ -32,15 +34,16 @@ func (r *userRepository) Get(ctx context.Context, userID string) (*domain.User, 
 		return nil, errs.Wrap(err)
 	}
 	data := new(userDO)
-	found, err := session.
-		Cols("id", "name", "password", "email", "version", "created_at", "updated_at", "deleted_at").
-		Where("id = ? AND deleted_at = 0", userID).
-		Get(data)
+	err = session.QueryRowContext(
+		ctx,
+		"SELECT "+userColumns+" FROM user_account WHERE id = ? AND deleted_at = 0",
+		userID,
+	).Scan(data.fields()...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, errs.Wrap(domain.ErrUserNotFound)
+	}
 	if err != nil {
 		return nil, errs.Wrap(err)
-	}
-	if !found {
-		return nil, errs.Wrap(domain.ErrUserNotFound)
 	}
 	return userFromDO(data)
 }
@@ -64,7 +67,16 @@ func (r *userRepository) Save(ctx context.Context, user *domain.User) error {
 		data.CreatedAt = database.NewTimestamp(now)
 		data.UpdatedAt = database.NewTimestamp(now)
 		data.DeletedAt = database.NewTimestamp(database.UnixEpoch)
-		affected, err := session.Insert(data)
+		result, err := session.ExecContext(
+			ctx,
+			"INSERT INTO user_account ("+userColumns+") VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+			data.ID, data.Name, data.Password, data.Email,
+			data.Version, data.CreatedAt, data.UpdatedAt, data.DeletedAt,
+		)
+		if err != nil {
+			return errs.Wrap(err)
+		}
+		affected, err := result.RowsAffected()
 		if err != nil {
 			return errs.Wrap(err)
 		}
@@ -75,11 +87,17 @@ func (r *userRepository) Save(ctx context.Context, user *domain.User) error {
 	}
 
 	data.UpdatedAt = database.NewTimestamp(now)
-	affected, err := session.
-		Cols("name", "password", "email", "updated_at").
-		Incr("version").
-		Where("id = ? AND version = ? AND deleted_at = 0", user.ID, user.Version).
-		Update(data)
+	result, err := session.ExecContext(
+		ctx,
+		`UPDATE user_account
+		 SET name = ?, password = ?, email = ?, updated_at = ?, version = version + 1
+		 WHERE id = ? AND version = ? AND deleted_at = 0`,
+		data.Name, data.Password, data.Email, data.UpdatedAt, user.ID, user.Version,
+	)
+	if err != nil {
+		return errs.Wrap(err)
+	}
+	affected, err := result.RowsAffected()
 	if err != nil {
 		return errs.Wrap(err)
 	}

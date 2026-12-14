@@ -6,20 +6,20 @@ import (
 	"context"
 	"testing"
 
-	inboxxorm "github.com/go-jimu/contrib/message/inbox/xorm"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	inboxmysql "github.com/go-jimu/contrib/message/inbox/mysql"
+	jimumysql "github.com/go-jimu/contrib/transaction/mysql"
 	"github.com/go-jimu/template/internal/pkg/runtime/database/mysqltest"
 )
 
 // schema.sql builds inbox_records as the contrib Store's own Schema does.
 func TestMySQLInboxSchemaMatchesStore(t *testing.T) {
-	engine := mysqltest.NewEngine(t)
-	db, err := jimuxorm.New(engine)
+	pool := mysqltest.NewPool(t)
+	db, err := jimumysql.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const probe = "inbox_records_schema_probe"
-	store, err := inboxxorm.New(db, inboxxorm.WithTable(probe))
+	store, err := inboxmysql.New(db, inboxmysql.WithTable(probe))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,8 +27,8 @@ func TestMySQLInboxSchemaMatchesStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, want := mysqltest.DescribeTable(t, engine, inboxxorm.DefaultTable), mysqltest.DescribeTable(t, engine, probe)
+	got, want := mysqltest.DescribeTable(t, pool, inboxmysql.DefaultTable), mysqltest.DescribeTable(t, pool, probe)
 	if got != want {
-		t.Fatalf("schema.sql %s:\n%s\nStore.Schema:\n%s", inboxxorm.DefaultTable, got, want)
+		t.Fatalf("schema.sql %s:\n%s\nStore.Schema:\n%s", inboxmysql.DefaultTable, got, want)
 	}
 }

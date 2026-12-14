@@ -8,17 +8,18 @@ require (
 	connectrpc.com/otelconnect v0.12.0
 	github.com/XSAM/otelsql v0.44.0
 	github.com/go-jimu/components v1.0.6
-	github.com/go-jimu/contrib/event/outbox/xorm v1.0.2
-	github.com/go-jimu/contrib/idempotency/xorm v1.0.1
-	github.com/go-jimu/contrib/message/inbox/xorm v1.0.1
+	github.com/go-jimu/contrib/event/outbox/mysql v1.0.6
+	github.com/go-jimu/contrib/idempotency/mysql v1.0.5
+	github.com/go-jimu/contrib/message/inbox/mysql v1.0.5
 	github.com/go-jimu/contrib/message/kafka v1.0.3
 	github.com/go-jimu/contrib/observe/otel v1.0.0
 	github.com/go-jimu/contrib/task/asynq v1.0.0
-	github.com/go-jimu/contrib/transaction/xorm v1.0.0
+	github.com/go-jimu/contrib/transaction/mysql v1.0.4
 	github.com/go-playground/validator/v10 v10.30.3
 	github.com/go-sql-driver/mysql v1.11.0
 	github.com/google/uuid v1.6.0
 	github.com/hibiken/asynq v0.26.0
+	github.com/huandu/go-sqlbuilder v1.46.2
 	github.com/samber/oops v1.23.0
 	github.com/testcontainers/testcontainers-go v0.45.0
 	github.com/testcontainers/testcontainers-go/modules/mysql v0.45.0
@@ -32,7 +33,6 @@ require (
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.60.0
 	google.golang.org/protobuf v1.36.12
-	xorm.io/xorm v1.4.3
 )
 
 require (
@@ -63,9 +63,9 @@ require (
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/go-playground/locales v0.14.1 // indirect
 	github.com/go-playground/universal-translator v0.18.1 // indirect
-	github.com/goccy/go-json v0.10.5 // indirect
-	github.com/golang/snappy v0.0.4 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.30.0 // indirect
+	github.com/huandu/go-clone v1.7.3 // indirect
+	github.com/huandu/xstrings v1.4.0 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/leodido/go-urn v1.4.0 // indirect
 	github.com/lufia/plan9stats v0.0.0-20260330125221-c963978e514e // indirect
@@ -92,7 +92,6 @@ require (
 	github.com/sirupsen/logrus v1.9.4 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
 	github.com/stretchr/testify v1.12.1 // indirect
-	github.com/syndtr/goleveldb v1.0.0 // indirect
 	github.com/tklauser/go-sysconf v0.4.0 // indirect
 	github.com/tklauser/numcpus v0.12.0 // indirect
 	github.com/twmb/franz-go/pkg/kmsg v1.15.3 // indirect
@@ -117,7 +116,6 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/grpc v1.83.2 // indirect
 	gopkg.in/natefinch/lumberjack.v2 v2.2.1 // indirect
-	xorm.io/builder v0.3.13 // indirect
 )
 
 tool (
