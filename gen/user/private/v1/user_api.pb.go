@@ -561,12 +561,12 @@ const file_user_private_v1_user_api_proto_rawDesc = "" +
 	"page_token\x18\x04 \x01(\tR\tpageTokenJ\x04\b\x02\x10\x03R\x04page\"\x8d\x01\n" +
 	"\fListResponse\x12+\n" +
 	"\x05users\x18\x01 \x03(\v2\x15.user.private.v1.UserR\x05users\x12&\n" +
-	"\x0fnext_page_token\x18\x05 \x01(\tR\rnextPageTokenJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\x05totalR\x04pageR\tpage_size2\xca\x02\n" +
+	"\x0fnext_page_token\x18\x05 \x01(\tR\rnextPageTokenJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\x05totalR\x04pageR\tpage_size2\xd0\x02\n" +
 	"\vUserService\x12K\n" +
-	"\x06Create\x12\x1e.user.private.v1.CreateRequest\x1a\x1f.user.private.v1.CreateResponse\"\x00\x12B\n" +
-	"\x03Get\x12\x1b.user.private.v1.GetRequest\x1a\x1c.user.private.v1.GetResponse\"\x00\x12c\n" +
-	"\x0eChangePassword\x12&.user.private.v1.ChangePasswordRequest\x1a'.user.private.v1.ChangePasswordResponse\"\x00\x12E\n" +
-	"\x04List\x12\x1c.user.private.v1.ListRequest\x1a\x1d.user.private.v1.ListResponse\"\x00B8Z6github.com/go-jimu/template/gen/user/private/v1;userv1b\x06proto3"
+	"\x06Create\x12\x1e.user.private.v1.CreateRequest\x1a\x1f.user.private.v1.CreateResponse\"\x00\x12E\n" +
+	"\x03Get\x12\x1b.user.private.v1.GetRequest\x1a\x1c.user.private.v1.GetResponse\"\x03\x90\x02\x01\x12c\n" +
+	"\x0eChangePassword\x12&.user.private.v1.ChangePasswordRequest\x1a'.user.private.v1.ChangePasswordResponse\"\x00\x12H\n" +
+	"\x04List\x12\x1c.user.private.v1.ListRequest\x1a\x1d.user.private.v1.ListResponse\"\x03\x90\x02\x01B8Z6github.com/go-jimu/template/gen/user/private/v1;userv1b\x06proto3"
 
 var (
 	file_user_private_v1_user_api_proto_rawDescOnce sync.Once

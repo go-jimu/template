@@ -18,22 +18,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout Code
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
       with:
-        ref: ${{ inputs.tag || github.ref}}
+        ref: ${{ inputs.tag || github.ref }}
 
     - name: Prepare Docker Image Tag Variables
       id: vars
+      env:
+        INPUT_TAG: ${{ inputs.tag }}
+        REF_NAME: ${{ github.ref_name }}
       run: |
-        echo "Input Tag is: ${{ inputs.tag }}"
-        echo "SHA_SHORT=$(git rev-parse --short=7 HEAD)" >> $GITHUB_ENV
-        SELECTED_REF=${{ inputs.tag }}
+        echo "Input Tag is: $INPUT_TAG"
+        echo "SHA_SHORT=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+        SELECTED_REF="$INPUT_TAG"
         if [ -z "$SELECTED_REF" ]; then
-          SELECTED_REF=${{ github.ref_name }}
+          SELECTED_REF="$REF_NAME"
         fi
 
-        CLEAN_NAME=$(echo $SELECTED_REF | sed 's/[^a-zA-Z0-9.-]/-/g' | tr '[:upper:]' '[:lower:]')
-        echo "CLEAN_REF=${CLEAN_NAME}" >> $GITHUB_ENV
+        CLEAN_NAME=$(printf '%s' "$SELECTED_REF" | sed 's/[^a-zA-Z0-9.-]/-/g' | tr '[:upper:]' '[:lower:]')
+        echo "CLEAN_REF=${CLEAN_NAME}" >> "$GITHUB_ENV"
 
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3
