@@ -7,7 +7,7 @@ CREATE TABLE `legacy` (
 CREATE TABLE `account` (
   `id` varchar(36) NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
 CREATE TABLE `payment` (
   `id` varchar(36) NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE `payment` (
   PRIMARY KEY (`id`),
   KEY `idx_wide` (`account_id`, `state`, `paid_at`, `amount`, `a`, `b`),
   CONSTRAINT `fk_payment_account` FOREIGN KEY (`account_id`) REFERENCES `account` (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 
 CREATE TRIGGER `payment_touch` BEFORE INSERT ON `payment` FOR EACH ROW SET NEW.a = 1;
 

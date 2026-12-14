@@ -21,8 +21,8 @@ func TestTimestampRoundTrip(t *testing.T) {
 		t.Fatalf("Value() = %v, %v, want %d", value, err, want.UnixMilli())
 	}
 	var scanned database.Timestamp
-	if err = scanned.Scan(value); err != nil || !scanned.Time.Equal(want) {
-		t.Fatalf("Scan(%v) = %v, %v, want %v", value, scanned.Time, err, want)
+	if err = scanned.Scan(value); err != nil || !scanned.Time.Equal(want) || scanned.Time.Location() != time.UTC {
+		t.Fatalf("Scan(%v) = %v (%v), %v, want %v (UTC)", value, scanned.Time, scanned.Time.Location(), err, want)
 	}
 
 	data, err := database.NewTimestamp(at).ToDB()
@@ -30,13 +30,16 @@ func TestTimestampRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var converted database.Timestamp
-	if err = converted.FromDB(data); err != nil || !converted.Time.Equal(want) {
-		t.Fatalf("FromDB(%q) = %v, %v, want %v", data, converted.Time, err, want)
+	if err = converted.FromDB(data); err != nil || !converted.Time.Equal(want) || converted.Time.Location() != time.UTC {
+		t.Fatalf("FromDB(%q) = %v (%v), %v, want %v (UTC)", data, converted.Time, converted.Time.Location(), err, want)
 	}
 }
 
-// UnixEpoch is stored as 0.
+// UnixEpoch is stored as 0 in UTC.
 func TestUnixEpochIsZero(t *testing.T) {
+	if database.UnixEpoch.Location() != time.UTC {
+		t.Fatalf("UnixEpoch location = %v, want UTC", database.UnixEpoch.Location())
+	}
 	if value, _ := database.NewTimestamp(database.UnixEpoch).Value(); value != int64(0) {
 		t.Fatalf("Value() of UnixEpoch = %v, want 0", value)
 	}

@@ -2,10 +2,10 @@ logger:
   level: info
   output: console
 eventbus:
-  # The best-effort Event Handlers.
+  # The best-effort Event Handlers; kept within the shared 30s stop timeout.
   buffer-size: 1024
   workers: 4
-  handler-timeout: 10s
+  handler-timeout: 5s
 # The Relay of the must-run Event Handlers. A record's Event Handler must
 # finish within lease: its ctx ends there, and the record is retried.
 outbox:
@@ -65,8 +65,8 @@ task:
   # How many tasks the worker runs at once.
   concurrency: 4
   # How long shutdown waits for running tasks; one still running returns to
-  # its queue and runs again.
-  shutdown-timeout: 8s
+  # its queue and runs again. Kept within the shared 30s stop timeout.
+  shutdown-timeout: 5s
 mysql:
   host: ${MYSQL_HOST:localhost}
   port: ${MYSQL_PORT:3306}
