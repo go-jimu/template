@@ -9,15 +9,11 @@ service UserService {
   // Create registers a new user.
   rpc Create(CreateRequest) returns (CreateResponse) {}
   // Get returns one user read model.
-  rpc Get(GetRequest) returns (GetResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
-  }
+  rpc Get(GetRequest) returns (GetResponse) {}
   // ChangePassword changes one user's credentials.
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse) {}
   // List returns users newest first, one cursor page at a time.
-  rpc List(ListRequest) returns (ListResponse) {
-    option idempotency_level = NO_SIDE_EFFECTS;
-  }
+  rpc List(ListRequest) returns (ListResponse) {}
 }
 
 // User is the protocol read model exposed by UserService.
