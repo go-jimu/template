@@ -1,10 +1,9 @@
-// Command server runs the service: it loads configs/server (or CONFIG_DIR),
-// tags logs with the trace of their ctx, and runs the bounded-context modules
-// on Fx.
+// Command server runs the service from the repository root: it loads
+// configs/server, tags logs with the trace of their ctx, and runs the
+// bounded-context modules on Fx.
 package main
 
 import (
-	"cmp"
 	"log/slog"
 	"os"
 	"time"
@@ -41,7 +40,7 @@ type Option struct {
 	Connect     connectrpc.Option      `json:"connect" toml:"connect" yaml:"connect"`
 }
 
-const defaultConfigDirectory = "./configs/server"
+const configDirectory = "./configs/server"
 
 // application lists the shared runtime, each capability, and each bounded
 // context, with runtime.Lifecycle last so every RPC, Event, Message, and Task
@@ -73,7 +72,6 @@ func fxLogger(logger *slog.Logger) fxevent.Logger {
 
 func main() {
 	logging.Apply(logging.WithHandleFunc(otelobs.LogAttrs))
-	configDirectory := cmp.Or(os.Getenv("CONFIG_DIR"), defaultConfigDirectory)
 	var option Option
 	if err := loader.Load(
 		&option,
