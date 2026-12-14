@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/samber/oops"
-	"xorm.io/xorm/convert"
 )
 
 type (
@@ -28,12 +27,10 @@ type (
 )
 
 var (
-	_ sql.Scanner        = (*Timestamp)(nil)
-	_ driver.Valuer      = Timestamp{}
-	_ convert.Conversion = (*Timestamp)(nil)
-	_ sql.Scanner        = (*NullTimestamp)(nil)
-	_ driver.Valuer      = NullTimestamp{}
-	_ convert.Conversion = (*NullTimestamp)(nil)
+	_ sql.Scanner   = (*Timestamp)(nil)
+	_ driver.Valuer = Timestamp{}
+	_ sql.Scanner   = (*NullTimestamp)(nil)
+	_ driver.Valuer = NullTimestamp{}
 )
 
 var (
@@ -73,16 +70,6 @@ func (ts *Timestamp) Scan(src any) error {
 	return nil
 }
 
-// ToDB returns the time in Unix milliseconds as decimal text.
-func (ts Timestamp) ToDB() ([]byte, error) {
-	return strconv.AppendInt(nil, ts.Time.UnixMilli(), 10), nil
-}
-
-// FromDB reads Unix milliseconds from decimal text.
-func (ts *Timestamp) FromDB(data []byte) error {
-	return ts.Scan(data)
-}
-
 // Value returns the time in Unix milliseconds, or nil when ts is invalid.
 func (ts NullTimestamp) Value() (driver.Value, error) {
 	if !ts.Valid {
@@ -104,24 +91,6 @@ func (ts *NullTimestamp) Scan(src any) error {
 	}
 	*ts = NullTimestamp{Time: t, Valid: true}
 	return nil
-}
-
-// ToDB returns the time in Unix milliseconds as decimal text, or nil when ts is
-// invalid.
-func (ts NullTimestamp) ToDB() ([]byte, error) {
-	if !ts.Valid {
-		return nil, nil
-	}
-	return strconv.AppendInt(nil, ts.Time.UnixMilli(), 10), nil
-}
-
-// FromDB reads Unix milliseconds from decimal text; nil leaves ts invalid.
-func (ts *NullTimestamp) FromDB(data []byte) error {
-	if data == nil {
-		*ts = NullTimestamp{}
-		return nil
-	}
-	return ts.Scan(data)
 }
 
 // parseMillis reads Unix milliseconds from an integer or decimal text in UTC.

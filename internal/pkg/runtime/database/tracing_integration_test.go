@@ -40,7 +40,7 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 	lifecycle := fxtest.NewLifecycle(t)
-	engine, err := NewMySQLDriver(lifecycle, Option{
+	pool, err := NewPool(lifecycle, Option{
 		Host: host, Port: int(port.Num()), User: "jimu", Password: "jimu", Database: "jimu",
 		MaxOpenConns: 2, MaxIdleConns: 2, MaxIdleTime: "1m", MaxLifetime: "1m",
 	}, slog.New(slog.DiscardHandler), provider)
@@ -48,10 +48,11 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 		t.Fatal(err)
 	}
 	lifecycle.RequireStart()
-	t.Cleanup(func() { _ = engine.Close() })
+	t.Cleanup(func() { _ = pool.Close() })
 
 	const secret = "argument-value-never-recorded"
-	if _, err = engine.Context(ctx).QueryString("SELECT ?", secret); err != nil {
+	var echoed string
+	if err = pool.QueryRowContext(ctx, "SELECT ?", secret).Scan(&echoed); err != nil {
 		t.Fatal(err)
 	}
 	if ended := recorder.Ended(); len(ended) != 0 {
@@ -59,10 +60,10 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 	}
 
 	callerCtx, caller := provider.Tracer("test").Start(ctx, "caller")
-	if _, err = engine.Context(callerCtx).QueryString("SELECT ?", secret); err != nil {
+	if err = pool.QueryRowContext(callerCtx, "SELECT ?", secret).Scan(&echoed); err != nil {
 		t.Fatal(err)
 	}
-	db, err := NewDB(engine)
+	db, err := NewDB(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +72,7 @@ func TestMySQLTracesStatementsUnderCallerSpan(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = session.Exec("DO ?", secret)
+		_, err = session.ExecContext(ctx, "DO ?", secret)
 		return err
 	})
 	if err != nil {

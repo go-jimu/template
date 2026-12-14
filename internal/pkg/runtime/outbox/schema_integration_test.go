@@ -6,20 +6,20 @@ import (
 	"context"
 	"testing"
 
-	outboxxorm "github.com/go-jimu/contrib/event/outbox/xorm"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	outboxmysql "github.com/go-jimu/contrib/event/outbox/mysql"
+	jimumysql "github.com/go-jimu/contrib/transaction/mysql"
 	"github.com/go-jimu/template/internal/pkg/runtime/database/mysqltest"
 )
 
 // schema.sql builds outbox_records as the contrib Store's own Schema does.
 func TestMySQLOutboxSchemaMatchesStore(t *testing.T) {
-	engine := mysqltest.NewEngine(t)
-	db, err := jimuxorm.New(engine)
+	pool := mysqltest.NewPool(t)
+	db, err := jimumysql.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const probe = "outbox_records_schema_probe"
-	store, err := outboxxorm.New(db, outboxxorm.WithTable(probe))
+	store, err := outboxmysql.New(db, outboxmysql.WithTable(probe))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,8 +27,8 @@ func TestMySQLOutboxSchemaMatchesStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, want := mysqltest.DescribeTable(t, engine, outboxxorm.DefaultTable), mysqltest.DescribeTable(t, engine, probe)
+	got, want := mysqltest.DescribeTable(t, pool, outboxmysql.DefaultTable), mysqltest.DescribeTable(t, pool, probe)
 	if got != want {
-		t.Fatalf("schema.sql %s:\n%s\nStore.Schema:\n%s", outboxxorm.DefaultTable, got, want)
+		t.Fatalf("schema.sql %s:\n%s\nStore.Schema:\n%s", outboxmysql.DefaultTable, got, want)
 	}
 }

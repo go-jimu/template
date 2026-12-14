@@ -4,14 +4,18 @@ import "github.com/go-jimu/template/internal/pkg/runtime/database"
 
 // welcomeNotificationDO is a row of welcome_notification.
 type welcomeNotificationDO struct {
-	ID               string             `xorm:"'id' pk"`
-	RecipientAddress string             `xorm:"'recipient_address'"`
-	RecipientName    string             `xorm:"'recipient_name'"`
-	Reference        string             `xorm:"'reference'"`
-	Status           uint8              `xorm:"'status'"`
-	Version          int                `xorm:"'version'"`
-	CreatedAt        database.Timestamp `xorm:"'created_at'"`
-	UpdatedAt        database.Timestamp `xorm:"'updated_at'"`
+	ID               string
+	RecipientAddress string
+	RecipientName    string
+	Reference        string
+	Status           uint8
+	Version          int
+	CreatedAt        database.Timestamp
+	UpdatedAt        database.Timestamp
 }
 
-func (welcomeNotificationDO) TableName() string { return "welcome_notification" }
+const welcomeNotificationColumns = "id, recipient_address, recipient_name, reference, status, version, created_at, updated_at"
+
+func (d *welcomeNotificationDO) fields() []any {
+	return []any{&d.ID, &d.RecipientAddress, &d.RecipientName, &d.Reference, &d.Status, &d.Version, &d.CreatedAt, &d.UpdatedAt}
+}

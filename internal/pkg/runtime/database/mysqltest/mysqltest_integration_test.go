@@ -8,10 +8,10 @@ import (
 	"github.com/go-jimu/template/internal/pkg/runtime/database/mysqltest"
 )
 
-// NewEngine serves a MySQL with migrations/mysql/schema.sql loaded.
+// NewPool serves a MySQL with migrations/mysql/schema.sql loaded.
 func TestMySQLLoadsTheSchema(t *testing.T) {
-	engine := mysqltest.NewEngine(t)
-	if err := engine.Ping(); err != nil {
+	pool := mysqltest.NewPool(t)
+	if err := pool.Ping(); err != nil {
 		t.Fatal(err)
 	}
 }

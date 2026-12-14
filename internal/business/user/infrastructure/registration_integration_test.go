@@ -4,6 +4,7 @@ package infrastructure
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -12,7 +13,7 @@ import (
 
 	"github.com/go-jimu/components/event/outbox"
 	"github.com/go-jimu/components/message"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	jimumysql "github.com/go-jimu/contrib/transaction/mysql"
 	userintegrationv1 "github.com/go-jimu/template/gen/user/integration/v1"
 	"github.com/go-jimu/template/internal/business/user/application"
 	"github.com/go-jimu/template/internal/business/user/application/eventhandler"
@@ -26,7 +27,6 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
-	"xorm.io/xorm"
 )
 
 // publishedMessage is a message and the span context it was published under.
@@ -44,8 +44,8 @@ func (p publishedMessages) Publish(ctx context.Context, m message.Message) error
 
 // Registration commits the User, its outbox records, and its replay snapshot together, and the Relay publishes UserRegisteredV1 under a stable message ID on the registration's trace.
 func TestMySQLRegistrationThroughOutbox(t *testing.T) {
-	engine := newMySQLEngine(t)
-	db, err := jimuxorm.New(engine)
+	pool := newMySQLPool(t)
+	db, err := jimumysql.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 			t.Fatalf("retried User %q, want the first %q", retried.ID, created.ID)
 		}
 		var completed int
-		if _, err = engine.SQL("SELECT COUNT(*) FROM idempotency_records WHERE scope = 'user.create' AND status = 2").Get(&completed); err != nil {
+		if err = pool.QueryRow("SELECT COUNT(*) FROM idempotency_records WHERE scope = 'user.create' AND status = 2").Scan(&completed); err != nil {
 			t.Fatal(err)
 		}
 		if completed != 1 {
@@ -134,7 +134,7 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		}
 		sent := got.message
 		var recordID string
-		if _, err = engine.SQL("SELECT id FROM outbox_records WHERE handler = ?", publication.UserRegisteredHandler).Get(&recordID); err != nil {
+		if err = pool.QueryRow("SELECT id FROM outbox_records WHERE handler = ?", publication.UserRegisteredHandler).Scan(&recordID); err != nil {
 			t.Fatal(err)
 		}
 		if sent.ID() == "" || sent.ID() == recordID+"/0" || sent.Key() != created.ID {
@@ -142,7 +142,7 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		}
 		registered = domain.UserCreated{UserID: created.ID, Name: "Outbox", Email: "outbox@example.com", OccurredAt: sent.OccurredAt()}
 		registeredID = sent.ID()
-		waitForStatus(t, engine, recordID, outbox.StatusDone)
+		waitForStatus(t, pool, recordID, outbox.StatusDone)
 		if got.span.TraceID() != request.SpanContext().TraceID() {
 			t.Fatalf("handler trace = %s, want the registration's %s", got.span.TraceID(), request.SpanContext().TraceID())
 		}
@@ -160,12 +160,12 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 		}
 
 		var countRecordID string
-		if _, err = engine.SQL("SELECT id FROM outbox_records WHERE handler = ?", counts.Name()).Get(&countRecordID); err != nil {
+		if err = pool.QueryRow("SELECT id FROM outbox_records WHERE handler = ?", counts.Name()).Scan(&countRecordID); err != nil {
 			t.Fatal(err)
 		}
-		waitForStatus(t, engine, countRecordID, outbox.StatusDone)
+		waitForStatus(t, pool, countRecordID, outbox.StatusDone)
 		var registrations int64
-		if _, err = engine.SQL("SELECT COALESCE(SUM(registrations), 0) FROM user_registration_daily").Get(&registrations); err != nil {
+		if err = pool.QueryRow("SELECT COALESCE(SUM(registrations), 0) FROM user_registration_daily").Scan(&registrations); err != nil {
 			t.Fatal(err)
 		}
 		if registrations != 1 {
@@ -195,7 +195,7 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 			t.Fatalf("Get() error = %v, want %v", err, domain.ErrUserNotFound)
 		}
 		var records int
-		if _, err = engine.SQL("SELECT COUNT(*) FROM outbox_records").Get(&records); err != nil {
+		if err = pool.QueryRow("SELECT COUNT(*) FROM outbox_records").Scan(&records); err != nil {
 			t.Fatal(err)
 		}
 		if records != 2 {
@@ -252,12 +252,12 @@ func TestMySQLRegistrationThroughOutbox(t *testing.T) {
 	})
 }
 
-func waitForStatus(t *testing.T, engine *xorm.Engine, recordID string, want outbox.Status) {
+func waitForStatus(t *testing.T, pool *sql.DB, recordID string, want outbox.Status) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		var status int
-		if _, err := engine.SQL("SELECT status FROM outbox_records WHERE id = ?", recordID).Get(&status); err != nil {
+		if err := pool.QueryRow("SELECT status FROM outbox_records WHERE id = ?", recordID).Scan(&status); err != nil {
 			t.Fatal(err)
 		}
 		if outbox.Status(status) == want {

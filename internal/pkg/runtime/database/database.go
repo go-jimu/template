@@ -1,22 +1,25 @@
-// Package database opens the business MySQL database: the shared xorm
-// engine over a traced connection pool, the go-jimu transaction Manager over
-// it, and the column types of its tables.
+// Package database opens the business MySQL database: the shared database/sql
+// connection pool, traced, the go-jimu transaction DB and Manager over it, and
+// the column types of its tables.
 //
 // It is the service's one transactional database: a use case commits its
 // Aggregates, the outbox, the idempotency records and the inbox in one local
 // transaction, which one database alone gives. So the service uses the
-// go-jimu transaction adapters of MySQL alone, transaction/xorm and
-// transaction/mysql, and migrations/mysql holds its schema. A store with no
-// transaction adapter, such as an analytics database, may sit beside it.
+// go-jimu transaction adapter of MySQL alone, transaction/mysql, and
+// migrations/mysql holds its schema. A store with no transaction adapter, such
+// as an analytics database, may sit beside it.
 //
 // The schema is migrations/<db>/schema.sql with its reviewed patches, applied
 // by the migration step: every data object field maps a column of its table
-// there, each contrib store's table matches the store's Schema(), and xorm's
-// Sync, Sync2, SyncWithOptions, CreateTables and CreateTable serve tests and
-// test support packages only, since they would alter the database outside
-// that schema.
+// there, and each contrib store's table matches the store's Schema(). The
+// stores' CreateTable serves tests and test support packages only, since it
+// would alter the database outside that schema.
 //
-// The engine stays open on stop: MySQL rolls back any transaction still open
+// Repositories write SQL (and use github.com/huandu/go-sqlbuilder for dynamic
+// clauses or batch statements) and run each statement on the Executor of
+// DB.Session, which joins the use case's transaction.
+//
+// The pool stays open on stop: MySQL rolls back any transaction still open
 // when the process exits, so closing the pool would only risk closing it under
 // work still draining.
 //
@@ -33,6 +36,7 @@ package database
 
 import (
 	"context"
+	"database/sql"
 	"log/slog"
 	"net"
 	"strconv"
@@ -41,13 +45,11 @@ import (
 
 	"github.com/XSAM/otelsql"
 	"github.com/go-jimu/components/transaction"
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	jimumysql "github.com/go-jimu/contrib/transaction/mysql"
 	"github.com/go-sql-driver/mysql"
 	"github.com/samber/oops"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/fx"
-	"xorm.io/xorm"
-	"xorm.io/xorm/core"
 )
 
 // Option configures the MySQL connection pool; durations use Go syntax.
@@ -63,7 +65,7 @@ type Option struct {
 	MaxLifetime  string `json:"max-lifetime" yaml:"max-lifetime" toml:"max-lifetime"`
 }
 
-// Validate checks the option before NewMySQLDriver opens the engine.
+// Validate checks the option before NewPool opens the pool.
 func (o Option) Validate() error {
 	if o.Host == "" {
 		return oops.New("mysql host is required")
@@ -116,14 +118,14 @@ func (o Option) DSN() (string, error) {
 	return cfg.FormatDSN(), nil
 }
 
-// NewMySQLDriver creates the shared xorm engine over a pool traced with
-// tracerProvider and pings it on start.
-func NewMySQLDriver(
+// NewPool creates the shared MySQL connection pool traced with tracerProvider
+// and pings it on start.
+func NewPool(
 	lifecycle fx.Lifecycle,
 	option Option,
 	logger *slog.Logger,
 	tracerProvider trace.TracerProvider,
-) (*xorm.Engine, error) {
+) (*sql.DB, error) {
 	if err := option.Validate(); err != nil {
 		return nil, err
 	}
@@ -137,41 +139,32 @@ func NewMySQLDriver(
 			With("database", option.Database).
 			Wrap(err)
 	}
-	engine, err := xorm.NewEngineWithDB("mysql", dsn, core.FromDB(pool))
-	if err != nil {
-		_ = pool.Close()
-		return nil, oops.With("host", option.Host).
-			With("database", option.Database).
-			Wrap(err)
-	}
-	engine.SetLogger(NewXormSlog(logger))
-	engine.ShowSQL(false)
-	engine.SetMaxIdleConns(option.MaxIdleConns)
-	engine.SetMaxOpenConns(option.MaxOpenConns)
+	pool.SetMaxIdleConns(option.MaxIdleConns)
+	pool.SetMaxOpenConns(option.MaxOpenConns)
 
 	maxIdleTime, err := time.ParseDuration(option.MaxIdleTime)
 	if err != nil {
-		_ = engine.Close()
+		_ = pool.Close()
 		return nil, oops.With("option", "max-idle-time").
 			With("value", option.MaxIdleTime).
 			Wrap(err)
 	}
 	maxLifetime, err := time.ParseDuration(option.MaxLifetime)
 	if err != nil {
-		_ = engine.Close()
+		_ = pool.Close()
 		return nil, oops.With("option", "max-lifetime").
 			With("value", option.MaxLifetime).
 			Wrap(err)
 	}
-	engine.SetConnMaxIdleTime(maxIdleTime)
-	engine.SetConnMaxLifetime(maxLifetime)
+	pool.SetConnMaxIdleTime(maxIdleTime)
+	pool.SetConnMaxLifetime(maxLifetime)
 
 	lifecycle.Append(fx.Hook{
 		OnStart: func(ctx context.Context) error {
 			pingContext, cancel := context.WithTimeout(ctx, 3*time.Second)
 			defer cancel()
-			if err := engine.PingContext(pingContext); err != nil {
-				_ = engine.Close()
+			if err := pool.PingContext(pingContext); err != nil {
+				_ = pool.Close()
 				return oops.With("host", option.Host).
 					With("port", option.Port).
 					With("database", option.Database).
@@ -187,17 +180,17 @@ func NewMySQLDriver(
 			return nil
 		},
 	})
-	return engine, nil
+	return pool, nil
 }
 
-// NewDB wraps the engine so repositories take their session from DB.Session and
+// NewDB wraps the pool so repositories take their Executor from DB.Session and
 // write in the use case's transaction.
-func NewDB(engine *xorm.Engine) (*jimuxorm.DB, error) {
-	return jimuxorm.New(engine)
+func NewDB(pool *sql.DB) (*jimumysql.DB, error) {
+	return jimumysql.New(pool)
 }
 
 // NewTransactor returns db's transaction Manager, whose Within use cases run
 // their writes in.
-func NewTransactor(db *jimuxorm.DB) transaction.Transactor {
+func NewTransactor(db *jimumysql.DB) transaction.Transactor {
 	return db.Manager()
 }

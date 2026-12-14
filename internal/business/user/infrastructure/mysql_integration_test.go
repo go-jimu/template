@@ -4,27 +4,27 @@ package infrastructure
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
-	jimuxorm "github.com/go-jimu/contrib/transaction/xorm"
+	jimumysql "github.com/go-jimu/contrib/transaction/mysql"
 	"github.com/go-jimu/template/internal/business/user/application/query"
 	"github.com/go-jimu/template/internal/business/user/domain"
 	"github.com/go-jimu/template/internal/pkg/runtime/database/mysqltest"
-	"xorm.io/xorm"
 )
 
-// newMySQLEngine starts MySQL with the schema loaded.
-func newMySQLEngine(t *testing.T) *xorm.Engine {
+// newMySQLPool starts MySQL with the schema loaded.
+func newMySQLPool(t *testing.T) *sql.DB {
 	t.Helper()
-	return mysqltest.NewEngine(t)
+	return mysqltest.NewPool(t)
 }
 
 func TestMySQL(t *testing.T) {
-	engine := newMySQLEngine(t)
-	db, err := jimuxorm.New(engine)
+	pool := newMySQLPool(t)
+	db, err := jimumysql.New(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,15 +143,46 @@ func TestMySQL(t *testing.T) {
 	})
 
 	t.Run("list query reads an index in order", func(t *testing.T) {
-		rows, err := engine.QueryString(
-			"EXPLAIN SELECT id, name, email FROM user_account " +
+		rows := explainQuery(
+			t, pool,
+			"EXPLAIN SELECT id, name, email FROM user_account "+
 				"WHERE deleted_at = 0 AND id < 'ffffffff' ORDER BY id DESC LIMIT 21",
 		)
-		if err != nil {
-			t.Fatal(err)
-		}
 		if len(rows) != 1 || rows[0]["key"] == "" || strings.Contains(rows[0]["Extra"], "filesort") {
 			t.Fatalf("EXPLAIN = %v, want an index scan without filesort", rows)
 		}
 	})
+}
+
+func explainQuery(t *testing.T, pool *sql.DB, statement string) []map[string]string {
+	t.Helper()
+	rows, err := pool.Query(statement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	columns, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result []map[string]string
+	for rows.Next() {
+		raw := make([]sql.NullString, len(columns))
+		dest := make([]any, len(columns))
+		for i := range raw {
+			dest[i] = &raw[i]
+		}
+		if err = rows.Scan(dest...); err != nil {
+			t.Fatal(err)
+		}
+		entry := make(map[string]string, len(columns))
+		for i, name := range columns {
+			entry[name] = raw[i].String
+		}
+		result = append(result, entry)
+	}
+	if err = rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return result
 }

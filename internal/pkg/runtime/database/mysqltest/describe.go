@@ -3,15 +3,13 @@
 package mysqltest
 
 import (
-	"fmt"
+	"database/sql"
 	"strings"
 	"testing"
-
-	"xorm.io/xorm"
 )
 
 // DescribeTable lists table's collation, columns and indexes, one per line, without the table's name or comments.
-func DescribeTable(t *testing.T, engine *xorm.Engine, table string) string {
+func DescribeTable(t *testing.T, pool *sql.DB, table string) string {
 	t.Helper()
 	queries := []string{
 		`SELECT table_collation AS v FROM information_schema.tables
@@ -26,15 +24,27 @@ func DescribeTable(t *testing.T, engine *xorm.Engine, table string) string {
 	}
 	var lines []string
 	for _, query := range queries {
-		rows, err := engine.QueryString(query, table)
+		rows, err := pool.Query(query, table)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(rows) == 0 {
-			t.Fatalf("no schema rows for table %s", table)
+		count := 0
+		for rows.Next() {
+			var value string
+			if err = rows.Scan(&value); err != nil {
+				_ = rows.Close()
+				t.Fatal(err)
+			}
+			lines = append(lines, value)
+			count++
 		}
-		for _, row := range rows {
-			lines = append(lines, fmt.Sprint(row["v"]))
+		if err = rows.Err(); err != nil {
+			_ = rows.Close()
+			t.Fatal(err)
+		}
+		_ = rows.Close()
+		if count == 0 {
+			t.Fatalf("no schema rows for table %s", table)
 		}
 	}
 	return strings.Join(lines, "\n")
