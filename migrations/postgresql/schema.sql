@@ -74,7 +74,7 @@ CREATE TABLE user_account (
   id         UUID         NOT NULL PRIMARY KEY,
   name       TEXT         NOT NULL CHECK (char_length(name) <= 24),
   password   TEXT COLLATE "C" NOT NULL CHECK (char_length(password) <= 128),
-  email      TEXT         NOT NULL CHECK (char_length(email) <= 48),
+  email      TEXT         NOT NULL CHECK (char_length(email) <= 254),
   version    INTEGER      NOT NULL DEFAULT 1 CHECK (version >= 1),
   created_at TIMESTAMPTZ  NOT NULL,
   updated_at TIMESTAMPTZ  NOT NULL,
