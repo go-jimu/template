@@ -44,9 +44,10 @@ var (
 	})
 	userServiceGetSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_user_private_v1_user_api_proto.Services().ByName("UserService").Methods().ByName("Get"),
-			Procedure:  UserServiceGetProcedure,
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_user_private_v1_user_api_proto.Services().ByName("UserService").Methods().ByName("Get"),
+			Procedure:        UserServiceGetProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
 	userServiceChangePasswordSpec = sync.OnceValue(func() connect.Spec {
@@ -58,9 +59,10 @@ var (
 	})
 	userServiceListSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
-			StreamType: connect.StreamTypeUnary,
-			Schema:     v1.File_user_private_v1_user_api_proto.Services().ByName("UserService").Methods().ByName("List"),
-			Procedure:  UserServiceListProcedure,
+			StreamType:       connect.StreamTypeUnary,
+			Schema:           v1.File_user_private_v1_user_api_proto.Services().ByName("UserService").Methods().ByName("List"),
+			Procedure:        UserServiceListProcedure,
+			IdempotencyLevel: connect.IdempotencyNoSideEffects,
 		}
 	})
 )

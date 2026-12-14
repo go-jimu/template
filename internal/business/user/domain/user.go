@@ -30,7 +30,7 @@ var validate = validator.New()
 type User struct {
 	ID             string `validate:"required,uuid"`
 	Name           string `validate:"required,max=24"`
-	Email          string `validate:"required,email,max=48"`
+	Email          string `validate:"required,email,max=254"`
 	HashedPassword []byte `validate:"required"`
 	Version        int
 	Events         event.Collection
@@ -50,9 +50,13 @@ func NewUser(name, password, email string) (*User, error) {
 		return nil, oops.Wrap(err)
 	}
 
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, oops.Wrap(err)
+	}
 	now := time.Now().UTC()
 	user := &User{
-		ID:             uuid.Must(uuid.NewV7()).String(),
+		ID:             id.String(),
 		Name:           name,
 		Email:          email,
 		HashedPassword: hashedPassword,
