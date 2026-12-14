@@ -14,7 +14,7 @@ import (
 
 type (
 	// Timestamp is a time stored as Unix milliseconds in a BIGINT NOT NULL
-	// column; a scanned Time is in the local time zone.
+	// column; a scanned Time is in UTC.
 	Timestamp struct {
 		Time time.Time
 	}
@@ -41,7 +41,7 @@ var (
 	// decimal text, or is NULL for a [Timestamp].
 	ErrUnexpectedType = errors.New("unexpected data type")
 	// UnixEpoch is the time stored as 0, such as an undeleted row's deleted_at.
-	UnixEpoch = time.UnixMilli(0)
+	UnixEpoch = time.UnixMilli(0).UTC()
 )
 
 // NewTimestamp returns t as a [Timestamp].
@@ -124,17 +124,17 @@ func (ts *NullTimestamp) FromDB(data []byte) error {
 	return ts.Scan(data)
 }
 
-// parseMillis reads Unix milliseconds from an integer or decimal text.
+// parseMillis reads Unix milliseconds from an integer or decimal text in UTC.
 func parseMillis(src any) (time.Time, error) {
 	switch v := src.(type) {
 	case int64:
-		return time.UnixMilli(v), nil
+		return time.UnixMilli(v).UTC(), nil
 	case []byte:
 		ms, err := strconv.ParseInt(string(v), 10, 64)
 		if err != nil {
 			return time.Time{}, oops.With("source_type", "[]byte").Join(ErrUnexpectedType, err)
 		}
-		return time.UnixMilli(ms), nil
+		return time.UnixMilli(ms).UTC(), nil
 	default:
 		return time.Time{}, oops.With("source_type", fmt.Sprintf("%T", src)).Wrap(ErrUnexpectedType)
 	}

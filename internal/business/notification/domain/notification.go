@@ -71,8 +71,12 @@ type WelcomeNotification struct {
 // NewRecipient and records WelcomeNotificationRequested, or returns
 // ErrInvalidNotification.
 func NewWelcomeNotification(recipient Recipient, reference string) (*WelcomeNotification, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return nil, oops.Wrap(err)
+	}
 	notification := &WelcomeNotification{
-		ID:        uuid.Must(uuid.NewV7()).String(),
+		ID:        id.String(),
 		Recipient: recipient,
 		Reference: reference,
 		Status:    StatusPending,

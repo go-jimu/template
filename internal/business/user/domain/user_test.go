@@ -42,6 +42,17 @@ func TestNewUserRejectsInvalidPassword(t *testing.T) {
 	}
 }
 
+func TestNewUserAllowsEmailsUpTo254Characters(t *testing.T) {
+	longEmail := "first.last.name.with.department@subdomain.enterprise-example.com"
+	if _, err := domain.NewUser("Alice", "correct-horse", longEmail); err != nil {
+		t.Fatalf("NewUser() rejected valid 64-char email: %v", err)
+	}
+	tooLongEmail := "a" + string(make([]byte, 250)) + "@example.com"
+	if _, err := domain.NewUser("Alice", "correct-horse", tooLongEmail); !errors.Is(err, domain.ErrInvalidUser) {
+		t.Fatalf("NewUser() error = %v, want %v", err, domain.ErrInvalidUser)
+	}
+}
+
 func TestChangePasswordProtectsCurrentCredential(t *testing.T) {
 	user, err := domain.NewUser("Alice", "current-pass", "alice@example.com")
 	if err != nil {

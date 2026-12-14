@@ -82,7 +82,9 @@ no comments.
   with the same request ID, name, and email returns that User; another name
   or email is rejected. The password is not compared.
 - The User context owns identity, display name, email, and credentials. It
-  defines no uniqueness, activation, or deletion policy.
+  defines no uniqueness, activation, or deletion use case; `user_account`
+  keeps a `deleted_at` soft-deletion column (`0` means active) and filters
+  active rows as the aggregate persistence convention.
 - A User change commits together with counting and publishing its facts.
   Those retry until they succeed and never roll the change back.
 - Notification consumes `UserRegisteredV1` into one Welcome Notification per
@@ -130,10 +132,13 @@ server fault.
 
 ### Shutdown
 
-The server keeps serving for `connect.shutdown-delay` after readiness turns
-`NOT_SERVING`. All shutdown steps share `fx.StopTimeout` (30s) and their
-timeouts add up, so the kill grace period exceeds it, such as Kubernetes
-`terminationGracePeriodSeconds: 40`. A task still running at
+The server keeps serving for `connect.shutdown-delay` (5s) after readiness
+turns `NOT_SERVING`. All shutdown steps run sequentially and share
+`fx.StopTimeout` (30s): the stage timeouts (`connect.shutdown-delay` 5s,
+`task.shutdown-timeout` 5s, `kafka.handler-timeout` 5s,
+`eventbus.handler-timeout` 5s) total 20s, leaving headroom for in-flight RPC
+drain and client close, and the kill grace period exceeds it, such as
+Kubernetes `terminationGracePeriodSeconds: 40`. A task still running at
 `task.shutdown-timeout` returns to its queue.
 
 ## License

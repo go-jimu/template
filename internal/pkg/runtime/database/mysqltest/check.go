@@ -77,15 +77,15 @@ var physicalChecks = []physicalCheck{
 	{
 		`SELECT table_name, table_collation FROM information_schema.tables
 		 WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'
-		 AND table_collation NOT IN ('utf8mb4_unicode_ci', 'utf8mb4_0900_bin')`,
-		"table %s uses collation %s; business tables use utf8mb4_unicode_ci and store tables utf8mb4_0900_bin: declare DEFAULT CHARSET=utf8mb4 and one of them",
+		 AND table_collation <> 'utf8mb4_0900_bin'`,
+		"table %s uses collation %s; tables use utf8mb4_0900_bin: declare DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin",
 	},
 	{
 		`SELECT c.table_name, c.column_name, c.collation_name FROM information_schema.columns c
 		 JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
 		 WHERE c.table_schema = DATABASE() AND t.table_type = 'BASE TABLE' AND c.collation_name IS NOT NULL
-		 AND c.collation_name NOT IN ('utf8mb4_unicode_ci', 'utf8mb4_0900_bin')`,
-		"column %s.%s uses collation %s; text columns take the table's utf8mb4 collation: drop the column's CHARACTER SET and COLLATE",
+		 AND c.collation_name NOT IN ('utf8mb4_0900_bin', 'utf8mb4_0900_ai_ci')`,
+		"column %s.%s uses collation %s; text columns inherit utf8mb4_0900_bin or declare COLLATE utf8mb4_0900_ai_ci when case-insensitive comparison is required",
 	},
 	{
 		`SELECT c.table_name, c.column_name, c.data_type FROM information_schema.columns c
